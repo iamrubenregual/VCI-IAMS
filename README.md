@@ -95,6 +95,16 @@ rate limiting and automatic account lockout are not yet implemented.
 4. Run `dotnet run` to start the application
 5. Navigate to `https://localhost:5001`
 
+#### Access from the local network
+
+Stop the local instance and run `dotnet run --launch-profile LAN` from
+`src/VCIIAMS.Web`. Other devices can connect to `https://<server-ip>:5001`;
+port 5000 redirects to HTTPS. The Windows firewall must allow inbound TCP ports
+5000 and 5001 from the local network. The development HTTPS certificate is for
+localhost and will not be trusted for the server IP on other devices; use a
+certificate trusted by those devices and matching the server name for secure access.
+The LAN profile exposes the app to the network, and pages currently do not
+enforce authorization.
 
 ---
 
