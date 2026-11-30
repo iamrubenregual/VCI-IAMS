@@ -1,0 +1,87 @@
+@model TrialBalanceViewModel
+
+@{
+    ViewData["Title"] = "Trial Balance";
+    var asOf = Model.AsOf.ToString("yyyy-MM-dd");
+}
+
+<div class="row mb-3 align-items-center">
+    <div class="col-md-8">
+        <h2><i class="bi bi-file-earmark-text me-2"></i>Trial Balance</h2>
+        <p class="text-muted mb-0">Account balances from posted journal entries as of @Model.AsOf.ToString("MMM dd, yyyy").</p>
+    </div>
+    <div class="col-md-4 text-md-end mt-3 mt-md-0 d-print-none">
+        <button type="button" onclick="window.print()" class="btn btn-outline-dark">
+            <i class="bi bi-printer me-1"></i> Print
+        </button>
+    </div>
+</div>
+
+<div class="card mb-4 shadow-sm d-print-none">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-sm-4 col-md-3">
+                <label for="asOf" class="form-label small fw-bold">As of date</label>
+                <input type="date" id="asOf" name="asOf" value="@asOf" class="form-control" required />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary">View Report</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="alert alert-info">
+    This report includes posted journal entries, including reversed originals and their posted reversals.
+    Opening balances stored on accounts are not included; record them as balanced journal entries.
+</div>
+
+@if (Model.Lines.Count == 0)
+{
+    <div class="card shadow-sm">
+        <div class="card-body text-center py-5">
+            <h5>No Posted Activity Found</h5>
+            <p class="text-muted mb-0">There are no posted journal lines on or before the selected date.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="alert @(Model.TotalDebits == Model.TotalCredits ? "alert-success" : "alert-danger")" role="status">
+        @(Model.TotalDebits == Model.TotalCredits ? "Trial balance is balanced." : "Trial balance is out of balance.")
+    </div>
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover table-striped align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col">Account Code</th>
+                        <th scope="col">Account Name</th>
+                        <th scope="col" class="text-end">Debit (₱)</th>
+                        <th scope="col" class="text-end">Credit (₱)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in Model.Lines)
+                    {
+                        <tr>
+                            <td class="font-monospace fw-semibold">
+                                <a asp-action="GeneralLedger" asp-route-accountId="@line.AccountId" asp-route-toDate="@asOf">@line.AccountCode</a>
+                            </td>
+                            <td>@line.AccountName</td>
+                            <td class="text-end">@(line.Debit != 0 ? line.Debit.ToString("N2") : "-")</td>
+                            <td class="text-end">@(line.Credit != 0 ? line.Credit.ToString("N2") : "-")</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot class="table-light fw-bold">
+                    <tr>
+                        <th colspan="2" scope="row" class="text-end">Totals</th>
+                        <td class="text-end">₱@Model.TotalDebits.ToString("N2")</td>
+                        <td class="text-end">₱@Model.TotalCredits.ToString("N2")</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+}

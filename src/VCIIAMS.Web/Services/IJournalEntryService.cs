@@ -26,6 +26,7 @@ namespace VCIIAMS.Web.Services
         Task<IEnumerable<Department>> GetDepartmentsAsync();
         Task<IEnumerable<FiscalPeriod>> GetOpenFiscalPeriodsAsync();
         Task<IEnumerable<JournalEntryLine>> GetGeneralLedgerLinesAsync(int? accountId = null, int? fiscalPeriodId = null, DateTime? fromDate = null, DateTime? toDate = null);
+        Task<IReadOnlyList<TrialBalanceLine>> GetTrialBalanceAsync(DateTime asOf);
     }
 }
 
