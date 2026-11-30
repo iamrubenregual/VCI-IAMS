@@ -322,8 +322,8 @@ namespace VCIIAMS.Web.Controllers
                 var lines = await _journalService.GetGeneralLedgerLinesAsync(accountId, fiscalPeriodId, fromDate, toDate);
 
                 // Populate filters
-                var accounts = await _accountService.GetAllAccountsAsync(includeInactive: false);
-                var detailAccounts = accounts.Where(a => !a.IsHeader).OrderBy(a => a.AccountCode);
+                var accounts = await _accountService.GetAllAccountsAsync(includeInactive: true);
+                var detailAccounts = accounts.Where(a => !a.IsHeader || a.AccountId == accountId).OrderBy(a => a.AccountCode);
                 ViewBag.Accounts = new SelectList(detailAccounts, "AccountId", "AccountCode", accountId);
 
                 var periods = await _fiscalPeriodService.GetAllFiscalPeriodsAsync();
@@ -342,6 +342,17 @@ namespace VCIIAMS.Web.Controllers
                 TempData["Error"] = "Error loading General Ledger: " + ex.Message;
                 return View(new List<JournalEntryLine>());
             }
+        }
+
+        // GET: /JournalEntries/TrialBalance
+        public async Task<IActionResult> TrialBalance(DateTime? asOf)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest("Enter a valid as-of date.");
+
+            var date = (asOf ?? DateTime.Today).Date;
+            var lines = await _journalService.GetTrialBalanceAsync(date);
+            return View(new TrialBalanceViewModel { AsOf = date, Lines = lines });
         }
 
         private async Task LoadDropdownsAsync(int? selectedPeriodId = null, int? selectedTypeId = null)

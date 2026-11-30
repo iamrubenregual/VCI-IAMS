@@ -58,6 +58,13 @@ password-reset command in the Authentication section below.
 ✅ Complete CRUD operations via stored procedures  
 ✅ Audit logging for all changes  
 
+#### Trial Balance
+The Trial Balance report summarizes posted journal lines through the selected entry
+date, including reversed original entries and their posted reversals. Account links
+open the General Ledger with the same cutoff date. Chart-of-accounts opening balance
+fields are not included; record opening balances as balanced journal entries to
+include them in the ledger and report.
+
 ### Running the Application
 
 #### Authentication

@@ -512,7 +512,7 @@ namespace VCIIAMS.Web.Services
                 .Include(l => l.Account)
                     .ThenInclude(a => a!.AccountType)
                 .Include(l => l.Department)
-                .Where(l => l.JournalEntry!.Status == "POSTED")
+                .Where(l => l.JournalEntry!.Status == "POSTED" || l.JournalEntry.Status == "REVERSED")
                 .AsNoTracking()
                 .AsQueryable();
 
@@ -542,6 +542,24 @@ namespace VCIIAMS.Web.Services
             }
 
             return lines;
+        }
+
+        public async Task<IReadOnlyList<TrialBalanceLine>> GetTrialBalanceAsync(DateTime asOf)
+        {
+            return await _context.JournalEntryLines
+                .AsNoTracking()
+                .Where(line => (line.JournalEntry!.Status == "POSTED" || line.JournalEntry.Status == "REVERSED")
+                    && line.JournalEntry.EntryDate <= asOf.Date)
+                .GroupBy(line => new { line.AccountId, line.Account!.AccountCode, line.Account.AccountName })
+                .Select(group => new TrialBalanceLine
+                {
+                    AccountId = group.Key.AccountId,
+                    AccountCode = group.Key.AccountCode,
+                    AccountName = group.Key.AccountName,
+                    NetBalance = group.Sum(line => line.DebitAmount) - group.Sum(line => line.CreditAmount)
+                })
+                .OrderBy(line => line.AccountCode)
+                .ToListAsync();
         }
     }
 }
