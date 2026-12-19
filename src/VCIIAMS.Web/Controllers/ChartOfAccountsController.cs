@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using VCIIAMS.Web.Models;
+using VCIIAMS.Web.Security;
 using VCIIAMS.Web.Services;
 
 namespace VCIIAMS.Web.Controllers
@@ -19,6 +21,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: ChartOfAccounts
+        [Authorize(Policy = PermissionPolicies.ChartOfAccountsView)]
         public async Task<IActionResult> Index(bool includeInactive = false, int? accountTypeId = null)
         {
             try
@@ -42,6 +45,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: ChartOfAccounts/Details/5
+        [Authorize(Policy = PermissionPolicies.ChartOfAccountsView)]
         public async Task<IActionResult> Details(int id)
         {
             try
@@ -68,6 +72,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: ChartOfAccounts/Create
+        [Authorize(Policy = PermissionPolicies.ChartOfAccountsCreate)]
         public async Task<IActionResult> Create()
         {
             await PopulateDropdowns();
@@ -76,6 +81,7 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: ChartOfAccounts/Create
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.ChartOfAccountsCreate)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(ChartOfAccount account)
         {
@@ -96,7 +102,8 @@ namespace VCIIAMS.Web.Controllers
                         return View(account);
                     }
 
-                    var currentUser = "admin";
+                    var currentUser = User.Identity?.Name
+                        ?? throw new InvalidOperationException("The authenticated user has no username claim.");
 
                     var newId = await _accountService.CreateAccountAsync(account, currentUser);
 
@@ -117,6 +124,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: ChartOfAccounts/Edit/5
+        [Authorize(Policy = PermissionPolicies.ChartOfAccountsEdit)]
         public async Task<IActionResult> Edit(int id)
         {
             try
@@ -141,6 +149,7 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: ChartOfAccounts/Edit/5
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.ChartOfAccountsEdit)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, ChartOfAccount account)
         {
@@ -166,7 +175,8 @@ namespace VCIIAMS.Web.Controllers
                         return View(account);
                     }
 
-                    var currentUser = "admin";
+                    var currentUser = User.Identity?.Name
+                        ?? throw new InvalidOperationException("The authenticated user has no username claim.");
 
                     var result = await _accountService.UpdateAccountAsync(account, currentUser);
 
@@ -194,6 +204,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: ChartOfAccounts/Delete/5
+        [Authorize(Policy = PermissionPolicies.ChartOfAccountsDelete)]
         public async Task<IActionResult> Delete(int id)
         {
             try
@@ -217,12 +228,14 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: ChartOfAccounts/Delete/5
         [HttpPost, ActionName("Delete")]
+        [Authorize(Policy = PermissionPolicies.ChartOfAccountsDelete)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             try
             {
-                var currentUser = "admin";
+                var currentUser = User.Identity?.Name
+                    ?? throw new InvalidOperationException("The authenticated user has no username claim.");
 
                 var result = await _accountService.DeleteAccountAsync(id, currentUser);
 

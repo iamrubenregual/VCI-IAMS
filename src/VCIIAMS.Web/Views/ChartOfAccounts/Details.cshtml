@@ -1,8 +1,11 @@
 @model ChartOfAccount
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 
 @{
     ViewData["Title"] = "Account Details";
     ViewData["Breadcrumb"] = $"<li class='breadcrumb-item'><a href='/ChartOfAccounts'>Chart of Accounts</a></li><li class='breadcrumb-item active'>{Model.AccountCode}</li>";
+    var permissions = await AccessControlService.GetPermissionsAsync(User);
 }
 
 <div class="row">
@@ -152,12 +155,18 @@
                         <i class="bi bi-arrow-left"></i> Back to List
                     </a>
                     <div>
-                        <a asp-action="Edit" asp-route-id="@Model.AccountId" class="btn btn-primary">
-                            <i class="bi bi-pencil"></i> Edit
-                        </a>
-                        <a asp-action="Delete" asp-route-id="@Model.AccountId" class="btn btn-danger">
-                            <i class="bi bi-trash"></i> Delete
-                        </a>
+                        @if (permissions.Contains(PermissionCodes.ChartOfAccountsEdit))
+                        {
+                            <a asp-action="Edit" asp-route-id="@Model.AccountId" class="btn btn-primary">
+                                <i class="bi bi-pencil"></i> Edit
+                            </a>
+                        }
+                        @if (permissions.Contains(PermissionCodes.ChartOfAccountsDelete))
+                        {
+                            <a asp-action="Delete" asp-route-id="@Model.AccountId" class="btn btn-danger">
+                                <i class="bi bi-trash"></i> Delete
+                            </a>
+                        }
                     </div>
                 </div>
             </div>
@@ -211,7 +220,7 @@
             </div>
             <div class="card-body">
                 <div class="d-grid gap-2">
-                    @if (Model.IsHeader)
+                    @if (Model.IsHeader && permissions.Contains(PermissionCodes.ChartOfAccountsCreate))
                     {
                         <a asp-action="Create" class="btn btn-sm btn-outline-primary">
                             <i class="bi bi-plus"></i> Add Child Account

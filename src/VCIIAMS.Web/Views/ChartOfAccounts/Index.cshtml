@@ -1,8 +1,11 @@
 @model IEnumerable<ChartOfAccount>
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 
 @{
     ViewData["Title"] = "Chart of Accounts";
     ViewData["Breadcrumb"] = "<li class='breadcrumb-item active'>Chart of Accounts</li>";
+    var permissions = await AccessControlService.GetPermissionsAsync(User);
 }
 
 <div class="row mb-3">
@@ -10,9 +13,12 @@
         <h2><i class="bi bi-list-ul"></i> Chart of Accounts</h2>
     </div>
     <div class="col-md-4 text-end">
-        <a asp-action="Create" class="btn btn-primary">
-            <i class="bi bi-plus-circle"></i> Create New Account
-        </a>
+        @if (permissions.Contains(PermissionCodes.ChartOfAccountsCreate))
+        {
+            <a asp-action="Create" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> Create New Account
+            </a>
+        }
     </div>
 </div>
 
@@ -143,14 +149,20 @@
                                            class="btn btn-outline-info" title="Details">
                                             <i class="bi bi-eye"></i>
                                         </a>
-                                        <a asp-action="Edit" asp-route-id="@account.AccountId"
-                                           class="btn btn-outline-primary" title="Edit">
-                                            <i class="bi bi-pencil"></i>
-                                        </a>
-                                        <a asp-action="Delete" asp-route-id="@account.AccountId"
-                                           class="btn btn-outline-danger" title="Delete">
-                                            <i class="bi bi-trash"></i>
-                                        </a>
+                                        @if (permissions.Contains(PermissionCodes.ChartOfAccountsEdit))
+                                        {
+                                            <a asp-action="Edit" asp-route-id="@account.AccountId"
+                                               class="btn btn-outline-primary" title="Edit">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                        }
+                                        @if (permissions.Contains(PermissionCodes.ChartOfAccountsDelete))
+                                        {
+                                            <a asp-action="Delete" asp-route-id="@account.AccountId"
+                                               class="btn btn-outline-danger" title="Delete">
+                                                <i class="bi bi-trash"></i>
+                                            </a>
+                                        }
                                     </div>
                                 </td>
                             </tr>
@@ -172,7 +184,11 @@
         {
             <div class="alert alert-info" role="alert">
                 <i class="bi bi-info-circle"></i>
-                No accounts found. <a asp-action="Create" class="alert-link">Create your first account</a>.
+                No accounts found.
+                @if (permissions.Contains(PermissionCodes.ChartOfAccountsCreate))
+                {
+                    <a asp-action="Create" class="alert-link">Create your first account</a>
+                }
             </div>
         }
     </div>

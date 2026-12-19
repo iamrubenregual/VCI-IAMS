@@ -1,0 +1,49 @@
+@model IReadOnlyList<RoleAccessRequestListItemViewModel>
+@{
+    ViewData["Title"] = "Review Role Requests";
+}
+
+<div class="card">
+    <div class="card-header"><h2 class="h5 mb-0">Pending role requests</h2></div>
+    <div class="card-body">
+        @if (Model.Count == 0)
+        {
+            <p class="text-muted mb-0">There are no pending requests.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-striped align-middle">
+                    <thead>
+                        <tr><th>User</th><th>Requested role</th><th>Business reason</th><th>Requested</th><th>Decision</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var request in Model)
+                        {
+                            <tr>
+                                <td>@request.Requester</td>
+                                <td>@request.RoleName</td>
+                                <td>@request.Reason</td>
+                                <td>@request.RequestedDate.ToLocalTime().ToString("g")</td>
+                                <td>
+                                    <form asp-action="Approve" method="post" class="mb-2">
+                                        <input type="hidden" name="RoleAccessRequestId" value="@request.RoleAccessRequestId" />
+                                        <input type="text" name="ReviewComment" class="form-control form-control-sm mb-1"
+                                               maxlength="500" placeholder="Optional approval note" />
+                                        <button type="submit" class="btn btn-sm btn-success">Approve</button>
+                                    </form>
+                                    <form asp-action="Reject" method="post">
+                                        <input type="hidden" name="RoleAccessRequestId" value="@request.RoleAccessRequestId" />
+                                        <input type="text" name="ReviewComment" class="form-control form-control-sm mb-1"
+                                               minlength="10" maxlength="500" required placeholder="Reason for rejection" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Reject</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

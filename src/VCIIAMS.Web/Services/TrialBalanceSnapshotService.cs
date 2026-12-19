@@ -1,17 +1,21 @@
 using System.Data;
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using VCIIAMS.Web.Data;
 using VCIIAMS.Web.Models;
+using VCIIAMS.Web.Security;
 
 namespace VCIIAMS.Web.Services
 {
     public class TrialBalanceSnapshotService
     {
         private readonly ApplicationDbContext _context;
+        private readonly IAccessControlService _accessControl;
 
-        public TrialBalanceSnapshotService(ApplicationDbContext context)
+        public TrialBalanceSnapshotService(ApplicationDbContext context, IAccessControlService accessControl)
         {
             _context = context;
+            _accessControl = accessControl;
         }
 
         public async Task<SnapshotAccess?> GetAccessAsync(int userId)
@@ -21,15 +25,17 @@ namespace VCIIAMS.Web.Services
             if (user == null)
                 return null;
 
-            var roles = await (from assignment in _context.UserRoles.AsNoTracking()
-                               join role in _context.Roles.AsNoTracking() on assignment.RoleId equals role.RoleId
-                               where assignment.UserId == userId && role.IsActive
-                               select role.RoleName).ToListAsync();
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(
+                new[] { new Claim(ClaimTypes.NameIdentifier, userId.ToString()) }, "SnapshotAccess"));
+            var permissions = await _accessControl.GetPermissionsAsync(principal);
+            if (!permissions.Contains(PermissionCodes.TrialBalanceView))
+                return null;
+
             return new SnapshotAccess(
                 user.UserId,
                 user.Username,
-                roles.Any(r => r == "Super Admin" || r == "Finance Director" || r == "Chief Accountant" || r == "Senior Accountant"),
-                roles.Any(r => r == "Super Admin" || r == "Finance Director" || r == "Chief Accountant"));
+                permissions.Contains(PermissionCodes.TrialBalanceSnapshotCreate),
+                permissions.Contains(PermissionCodes.TrialBalanceSnapshotApprove));
         }
 
         public async Task<TrialBalanceSnapshot?> CreateAsync(DateTime asOf, SnapshotAccess user)

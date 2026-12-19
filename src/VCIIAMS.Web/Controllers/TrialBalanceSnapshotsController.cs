@@ -3,11 +3,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
+using VCIIAMS.Web.Security;
 using VCIIAMS.Web.Services;
 
 namespace VCIIAMS.Web.Controllers
 {
-    [Authorize]
+    [Authorize(Policy = PermissionPolicies.TrialBalanceView)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public class TrialBalanceSnapshotsController : Controller
     {
@@ -57,6 +58,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.TrialBalanceSnapshotCreate)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(DateTime? asOf)
         {
@@ -76,6 +78,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.TrialBalanceSnapshotApprove)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Approve(long id)
         {

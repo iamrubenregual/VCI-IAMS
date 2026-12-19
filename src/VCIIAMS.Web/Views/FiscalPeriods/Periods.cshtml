@@ -1,7 +1,10 @@
 @model IEnumerable<FiscalPeriod>
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 
 @{
     ViewData["Title"] = "All Fiscal Periods";
+    var permissions = await AccessControlService.GetPermissionsAsync(User);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -109,7 +112,7 @@
                             }
                         </td>
                         <td class="text-center">
-                            @if (!period.IsClosed)
+                            @if (!period.IsClosed && permissions.Contains(PermissionCodes.FiscalPeriodClose))
                             {
                                 <button type="button" class="btn btn-sm btn-outline-warning"
                                         onclick="closePeriod(@period.FiscalPeriodId, '@period.PeriodName', @period.FiscalYearId)">
@@ -142,6 +145,8 @@
     }
 </div>
 
+@if (permissions.Contains(PermissionCodes.FiscalPeriodClose))
+{
 <!-- Close Period Modal -->
 <div id="closePeriodModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 9999; align-items: center; justify-content: center;">
     <div style="background: white; border-radius: 12px; padding: 30px; max-width: 500px; width: 90%;">
@@ -150,6 +155,7 @@
         <p class="text-warning"><i class="bi bi-info-circle"></i> Closing a period prevents further transactions in that period.</p>
 
         <form id="closePeriodForm" method="post" style="margin-top: 30px;">
+            @Html.AntiForgeryToken()
             <input type="hidden" name="fiscalYearId" id="fiscalYearIdInput" />
             <div class="d-flex justify-content-end gap-2">
                 <button type="button" class="btn btn-outline-secondary" onclick="closeModal()">Cancel</button>
@@ -160,6 +166,7 @@
         </form>
     </div>
 </div>
+}
 
 @section Scripts {
     <script>

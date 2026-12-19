@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
 using VCIIAMS.Web.Controllers;
 using VCIIAMS.Web.Data;
+using VCIIAMS.Web.Security;
 using VCIIAMS.Web.Services;
 
 if (args.Length != 1 || args[0] != "--create-and-drop-test-database")
@@ -79,7 +80,7 @@ try
     created = true;
     await using var connection = new MySqlConnection(test.ConnectionString);
     await connection.OpenAsync();
-    foreach (var table in new[] { "Users", "Roles", "UserRoles", "ChartOfAccounts", "JournalEntries", "JournalEntryLines", "Departments" })
+    foreach (var table in new[] { "Users", "Roles", "UserRoles", "Permissions", "RolePermissions", "ChartOfAccounts", "JournalEntries", "JournalEntryLines", "Departments" })
     {
         var escapedSource = original.Database.Replace("`", "``");
         await Execute(connection, $"CREATE TABLE `{table}` LIKE `{escapedSource}`.`{table}`");
@@ -93,7 +94,8 @@ try
         VALUES (1,'maker','maker@example.invalid','unused','unused','Maker','Test','test'),
                (2,'approver','approver@example.invalid','unused','unused','Approver','Test','test'),
                (3,'reader','reader@example.invalid','unused','unused','Reader','Test','test'),
-               (4,'locked','locked@example.invalid','unused','unused','Locked','Test','test');
+               (4,'locked','locked@example.invalid','unused','unused','Locked','Test','test'),
+               (5,'roleless','roleless@example.invalid','unused','unused','Roleless','Test','test');
         UPDATE Users SET IsLocked=1 WHERE UserId=4;
         INSERT INTO ChartOfAccounts (AccountId, AccountCode, AccountName, AccountTypeId, CreatedBy)
         VALUES (1,'100','Cash',1,'test'),(2,'200','Payable',1,'test');
@@ -112,14 +114,23 @@ try
     else
         await Execute(connection, "INSERT INTO Roles (RoleId,RoleName,CreatedBy) VALUES (1,'Senior Accountant','test'),(2,'Chief Accountant','test'),(3,'Auditor','test')");
     await Execute(connection, "INSERT INTO UserRoles (UserId,RoleId,AssignedBy) VALUES (1,1,'test'),(2,2,'test'),(3,3,'test'),(4,2,'test')");
+    await Execute(connection, """
+        INSERT INTO Permissions (PermissionId, PermissionCode, PermissionName, Module, ActionType)
+        VALUES (1, 'TB_VIEW', 'View trial balance', 'ACCOUNTING', 'VIEW'),
+               (2, 'TB_SNAPSHOT_CREATE', 'Create snapshots', 'ACCOUNTING', 'CREATE'),
+               (3, 'TB_SNAPSHOT_APPROVE', 'Approve snapshots', 'ACCOUNTING', 'APPROVE');
+        INSERT INTO RolePermissions (RoleId, PermissionId, AssignedBy)
+        VALUES (1,1,'test'),(1,2,'test'),(2,1,'test'),(2,2,'test'),(2,3,'test'),(3,1,'test');
+        """);
 
     await using var ctx = Context(test.ConnectionString);
-    var service = new TrialBalanceSnapshotService(ctx);
+    var service = new TrialBalanceSnapshotService(ctx, new AccessControlService(ctx));
     var maker = await service.GetAccessAsync(1) ?? throw new InvalidOperationException("Maker not found");
     var approver = await service.GetAccessAsync(2) ?? throw new InvalidOperationException("Approver not found");
     var reader = await service.GetAccessAsync(3) ?? throw new InvalidOperationException("Reader not found");
     Check(maker.CanSave && !maker.CanApprove && approver.CanSave && approver.CanApprove && !reader.CanSave && !reader.CanApprove, "Role checks failed");
     Check(await service.GetAccessAsync(4) == null, "Locked user allowed");
+    Check(await service.GetAccessAsync(5) == null, "Roleless user allowed");
     Check(await service.CreateAsync(new DateTime(2025, 1, 1), maker) == null, "Empty snapshot saved");
     var date = new DateTime(2026, 1, 31);
     var snapshot = await service.CreateAsync(date, maker) ?? throw new InvalidOperationException("Snapshot not saved");
@@ -144,7 +155,7 @@ try
     async Task<int> CreateVersion()
     {
         await using var c = Context(test.ConnectionString);
-        var s = await new TrialBalanceSnapshotService(c).CreateAsync(date, maker);
+        var s = await new TrialBalanceSnapshotService(c, new AccessControlService(c)).CreateAsync(date, maker);
         return s?.Version ?? throw new InvalidOperationException("Concurrent save failed");
     }
     var versions = await Task.WhenAll(CreateVersion(), CreateVersion());
@@ -154,11 +165,16 @@ try
     var afterReversal = await service.CreateAsync(new DateTime(2026, 2, 28), maker) ?? throw new InvalidOperationException("Reversal snapshot missing");
     Check(afterReversal.Accounts.Single(a => a.AccountId == 1).NetBalance == -50 && afterReversal.Accounts.Single(a => a.AccountId == 1).Details.Count == 2, "Posted reversal not included");
 
-    Check(Attribute.IsDefined(typeof(TrialBalanceSnapshotsController), typeof(AuthorizeAttribute)), "Snapshot controller lacks authorization");
+    Check(typeof(TrialBalanceSnapshotsController).GetCustomAttributes(typeof(AuthorizeAttribute), true)
+        .Cast<AuthorizeAttribute>().Any(a => a.Policy == PermissionPolicies.TrialBalanceView),
+        "Snapshot controller lacks trial-balance view authorization");
     foreach (var action in new[] { "Create", "Approve" })
     {
         var method = typeof(TrialBalanceSnapshotsController).GetMethod(action)!;
         Check(Attribute.IsDefined(method, typeof(HttpPostAttribute)) && Attribute.IsDefined(method, typeof(ValidateAntiForgeryTokenAttribute)), "Mutation lacks POST or antiforgery protection");
+        var policy = action == "Create" ? PermissionPolicies.TrialBalanceSnapshotCreate : PermissionPolicies.TrialBalanceSnapshotApprove;
+        Check(method.GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Any(a => a.Policy == policy),
+            $"{action} lacks its permission policy");
     }
     TrialBalanceSnapshotsController Controller(int id)
     {
@@ -176,7 +192,13 @@ try
     Check(await Controller(1).Approve(snapshot.Id) is ObjectResult { StatusCode: 403 }, "Senior accountant could approve");
     Check(await Controller(1).Create(null) is BadRequestObjectResult, "Missing date accepted");
     Check(await Controller(4).Index() is ObjectResult { StatusCode: 403 }, "Locked user could view");
+    Check(await Controller(5).Index() is ObjectResult { StatusCode: 403 }, "Roleless user could view");
     Check(await Controller(1).Create(date) is RedirectToActionResult, "Authorized maker could not save");
+    await Execute(connection, "UPDATE Permissions SET IsActive=0 WHERE PermissionId=2");
+    await using var refreshed = Context(test.ConnectionString);
+    var refreshedService = new TrialBalanceSnapshotService(refreshed, new AccessControlService(refreshed));
+    var afterRevocation = await refreshedService.GetAccessAsync(1);
+    Check(afterRevocation != null && !afterRevocation.CanSave, "Inactive permission still allowed snapshot creation");
     Console.WriteLine("Snapshot integration checks passed.");
 }
 finally

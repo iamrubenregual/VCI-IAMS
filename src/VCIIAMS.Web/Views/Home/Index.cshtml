@@ -1,6 +1,9 @@
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 @{
     ViewData["Title"] = "Dashboard";
     ViewData["ShowBreadcrumb"] = false;
+    var permissions = await AccessControlService.GetPermissionsAsync(User);
 }
 
 <div class="row">
@@ -14,6 +17,8 @@
 
 <!-- Statistics Cards -->
 <div class="row g-3 mb-4">
+    @if (permissions.Contains(PermissionCodes.ChartOfAccountsView))
+    {
     <!-- Chart of Accounts Stats -->
     <div class="col-md-3">
         <div class="card border-primary h-100">
@@ -41,7 +46,10 @@
             </div>
         </div>
     </div>
+    }
 
+    @if (permissions.Contains(PermissionCodes.FiscalPeriodsView))
+    {
     <!-- Fiscal Years Stats -->
     <div class="col-md-3">
         <div class="card border-success h-100">
@@ -114,29 +122,46 @@
             </div>
         </div>
     </div>
+    }
 
     <!-- Quick Actions -->
+    @if (permissions.Contains(PermissionCodes.ChartOfAccountsCreate)
+        || permissions.Contains(PermissionCodes.FiscalYearCreate)
+        || permissions.Contains(PermissionCodes.JournalEntriesCreate))
+    {
     <div class="col-md-3">
         <div class="card border-warning h-100">
             <div class="card-body">
                 <h6 class="card-subtitle mb-3 text-muted">Quick Actions</h6>
                 <div class="d-grid gap-2">
-                    <a asp-controller="ChartOfAccounts" asp-action="Create" class="btn btn-sm btn-primary">
-                        <i class="bi bi-plus-circle"></i> New Account
-                    </a>
-                    <a asp-controller="FiscalPeriods" asp-action="CreateYear" class="btn btn-sm btn-success">
-                        <i class="bi bi-calendar-plus"></i> New Fiscal Year
-                    </a>
-                    <button class="btn btn-sm btn-secondary" disabled>
-                        <i class="bi bi-journal-plus"></i> New Journal Entry
-                    </button>
+                    @if (permissions.Contains(PermissionCodes.ChartOfAccountsCreate))
+                    {
+                        <a asp-controller="ChartOfAccounts" asp-action="Create" class="btn btn-sm btn-primary">
+                            <i class="bi bi-plus-circle"></i> New Account
+                        </a>
+                    }
+                    @if (permissions.Contains(PermissionCodes.FiscalYearCreate))
+                    {
+                        <a asp-controller="FiscalPeriods" asp-action="CreateYear" class="btn btn-sm btn-success">
+                            <i class="bi bi-calendar-plus"></i> New Fiscal Year
+                        </a>
+                    }
+                    @if (permissions.Contains(PermissionCodes.JournalEntriesCreate))
+                    {
+                        <a asp-controller="JournalEntries" asp-action="Create" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-journal-plus"></i> New Journal Entry
+                        </a>
+                    }
                 </div>
             </div>
         </div>
     </div>
+    }
 </div>
 
 <!-- Account Breakdown -->
+@if (permissions.Contains(PermissionCodes.ChartOfAccountsView))
+{
 <div class="row mb-4">
     <div class="col-md-6">
         <div class="card">
@@ -232,6 +257,7 @@
         </div>
     </div>
 </div>
+}
 
 <!-- Coming Soon Section -->
 <div class="row">

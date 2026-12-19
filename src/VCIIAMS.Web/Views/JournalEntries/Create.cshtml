@@ -1,8 +1,11 @@
 @model JournalEntryCreateViewModel
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 
 @{
     ViewData["Title"] = "New Journal Entry";
     ViewData["Breadcrumb"] = "<li class='breadcrumb-item'><a href='/JournalEntries'>Journal Entries</a></li><li class='breadcrumb-item active'>New</li>";
+    var permissions = await AccessControlService.GetPermissionsAsync(User);
 }
 
 <div class="row mb-3">
@@ -171,9 +174,12 @@
                 <button type="submit" name="submitAction" value="SaveDraft" class="btn btn-outline-primary">
                     <i class="bi bi-save me-1"></i> Save as Draft
                 </button>
-                <button type="submit" name="submitAction" value="SaveAndPost" id="btnSaveAndPost" class="btn btn-success">
-                    <i class="bi bi-check2-circle me-1"></i> Save & Post to GL
-                </button>
+                @if (permissions.Contains(PermissionCodes.JournalEntriesPost))
+                {
+                    <button type="submit" name="submitAction" value="SaveAndPost" id="btnSaveAndPost" class="btn btn-success">
+                        <i class="bi bi-check2-circle me-1"></i> Save & Post to GL
+                    </button>
+                }
             </div>
         </div>
     </div>
@@ -253,15 +259,15 @@
                 if (totalDebit > 0 && totalCredit > 0 && diff < 0.005) {
                     balanceBadge.className = 'badge bg-success';
                     balanceBadge.innerHTML = '<i class="bi bi-check-circle me-1"></i> Balanced (₱0.00)';
-                    btnSaveAndPost.disabled = false;
+                    if (btnSaveAndPost) btnSaveAndPost.disabled = false;
                 } else if (totalDebit === 0 && totalCredit === 0) {
                     balanceBadge.className = 'badge bg-secondary';
                     balanceBadge.innerText = 'No amounts entered';
-                    btnSaveAndPost.disabled = true;
+                    if (btnSaveAndPost) btnSaveAndPost.disabled = true;
                 } else {
                     balanceBadge.className = 'badge bg-danger';
                     balanceBadge.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i> Out of Balance (Diff: ₱${diff.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
-                    btnSaveAndPost.disabled = true;
+                    if (btnSaveAndPost) btnSaveAndPost.disabled = true;
                 }
             }
 

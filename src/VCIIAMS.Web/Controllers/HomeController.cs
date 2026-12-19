@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VCIIAMS.Web.Models;
+using VCIIAMS.Web.Security;
 using VCIIAMS.Web.Services;
 using VCIIAMS.Web.Helpers;
 
@@ -11,44 +13,53 @@ namespace VCIIAMS.Web.Controllers
         private readonly IFiscalPeriodService _fiscalPeriodService;
         private readonly ILogger<HomeController> _logger;
         private readonly IAppLogService _logService;
+        private readonly IAccessControlService _accessControlService;
 
         public HomeController(
             IChartOfAccountService accountService,
             IFiscalPeriodService fiscalPeriodService,
             ILogger<HomeController> logger,
-            IAppLogService logService)
+            IAppLogService logService,
+            IAccessControlService accessControlService)
         {
             _accountService = accountService;
             _fiscalPeriodService = fiscalPeriodService;
             _logger = logger;
             _logService = logService;
+            _accessControlService = accessControlService;
         }
 
+        [Authorize(Policy = PermissionPolicies.DashboardView)]
         public async Task<IActionResult> Index()
         {
             try
             {
-                // Get dashboard statistics
-                var allAccounts = await _accountService.GetAllAccountsAsync(includeInactive: false);
-                var allFiscalYears = await _fiscalPeriodService.GetAllFiscalYearsAsync(includeInactive: false);
-                var currentPeriod = await _fiscalPeriodService.GetCurrentFiscalPeriodAsync();
+                var permissions = await _accessControlService.GetPermissionsAsync(User);
+                ViewBag.CanViewAccounts = permissions.Contains(PermissionCodes.ChartOfAccountsView);
+                ViewBag.CanViewFiscalPeriods = permissions.Contains(PermissionCodes.FiscalPeriodsView);
+                ViewBag.CanCreateAccounts = permissions.Contains(PermissionCodes.ChartOfAccountsCreate);
+                ViewBag.CanCreateFiscalYears = permissions.Contains(PermissionCodes.FiscalYearCreate);
+                ViewBag.CanCreateJournalEntries = permissions.Contains(PermissionCodes.JournalEntriesCreate);
 
-                ViewBag.TotalAccounts = allAccounts.Count();
-                ViewBag.ActiveAccounts = allAccounts.Count(a => a.IsActive);
-                ViewBag.HeaderAccounts = allAccounts.Count(a => a.IsHeader);
-                ViewBag.DetailAccounts = allAccounts.Count(a => !a.IsHeader);
+                if (ViewBag.CanViewAccounts)
+                {
+                    var allAccounts = await _accountService.GetAllAccountsAsync(includeInactive: false);
+                    ViewBag.TotalAccounts = allAccounts.Count();
+                    ViewBag.HeaderAccounts = allAccounts.Count(account => account.IsHeader);
+                    ViewBag.DetailAccounts = allAccounts.Count(account => !account.IsHeader);
+                    ViewBag.AccountsByType = allAccounts
+                        .GroupBy(account => new { account.AccountTypeId, account.TypeName })
+                        .Select(group => new { TypeName = group.Key.TypeName, Count = group.Count() })
+                        .ToList();
+                }
 
-                ViewBag.TotalFiscalYears = allFiscalYears.Count();
-                ViewBag.OpenFiscalYears = allFiscalYears.Count(fy => !fy.IsClosed);
-                ViewBag.CurrentPeriod = currentPeriod;
-
-                // Account breakdown by type
-                var accountsByType = allAccounts
-                    .GroupBy(a => new { a.AccountTypeId, a.TypeName })
-                    .Select(g => new { TypeName = g.Key.TypeName, Count = g.Count() })
-                    .ToList();
-
-                ViewBag.AccountsByType = accountsByType;
+                if (ViewBag.CanViewFiscalPeriods)
+                {
+                    var allFiscalYears = await _fiscalPeriodService.GetAllFiscalYearsAsync(includeInactive: false);
+                    ViewBag.TotalFiscalYears = allFiscalYears.Count();
+                    ViewBag.OpenFiscalYears = allFiscalYears.Count(year => !year.IsClosed);
+                    ViewBag.CurrentPeriod = await _fiscalPeriodService.GetCurrentFiscalPeriodAsync();
+                }
 
                 _logService.LogAppEvent(new AppLog("Dashboard loaded", "Index"));
 
@@ -62,6 +73,7 @@ namespace VCIIAMS.Web.Controllers
             }
         }
 
+        [AllowAnonymous]
         public IActionResult Error()
         {
             return View();

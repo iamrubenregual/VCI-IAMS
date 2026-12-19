@@ -13,6 +13,12 @@ namespace VCIIAMS.Web.Data
         // Core DbSets
         public DbSet<Department> Departments { get; set; }
         public DbSet<AuthenticationUser> Users { get; set; }
+        public DbSet<AppRole> Roles { get; set; }
+        public DbSet<UserRole> UserRoles { get; set; }
+        public DbSet<Permission> Permissions { get; set; }
+        public DbSet<RolePermission> RolePermissions { get; set; }
+        public DbSet<RoleAccessRequest> RoleAccessRequests { get; set; }
+        public DbSet<RoleAssignmentAudit> RoleAssignmentAudits { get; set; }
 
         // Accounting DbSets
         public DbSet<AccountType> AccountTypes { get; set; }
@@ -25,8 +31,6 @@ namespace VCIIAMS.Web.Data
         public DbSet<JournalEntryType> JournalEntryTypes { get; set; }
         public DbSet<JournalEntry> JournalEntries { get; set; }
         public DbSet<JournalEntryLine> JournalEntryLines { get; set; }
-        public DbSet<UserRole> UserRoles { get; set; }
-        public DbSet<Role> Roles { get; set; }
         public DbSet<TrialBalanceSnapshot> TrialBalanceSnapshots { get; set; }
         public DbSet<TrialBalanceSnapshotAccount> TrialBalanceSnapshotAccounts { get; set; }
         public DbSet<TrialBalanceSnapshotDetail> TrialBalanceSnapshotDetails { get; set; }
@@ -43,8 +47,6 @@ namespace VCIIAMS.Web.Data
                 entity.HasKey(e => e.UserId);
             });
 
-            modelBuilder.Entity<UserRole>().ToTable("UserRoles").HasKey(e => e.UserRoleId);
-            modelBuilder.Entity<Role>().ToTable("Roles").HasKey(e => e.RoleId);
             modelBuilder.Entity<TrialBalanceSnapshotSequence>(entity =>
             {
                 entity.ToTable("TrialBalanceSnapshotSequences");
@@ -79,6 +81,103 @@ namespace VCIIAMS.Web.Data
             {
                 entity.ToTable("TrialBalanceSnapshotApprovals");
                 entity.HasKey(e => e.SnapshotId);
+            });
+
+            modelBuilder.Entity<AppRole>(entity =>
+            {
+                entity.ToTable("Roles");
+                entity.HasKey(e => e.RoleId);
+                entity.Property(e => e.RoleName).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.Description).HasMaxLength(255);
+                entity.HasIndex(e => e.RoleName).IsUnique();
+            });
+
+            modelBuilder.Entity<UserRole>(entity =>
+            {
+                entity.ToTable("UserRoles");
+                entity.HasKey(e => e.UserRoleId);
+                entity.Property(e => e.AssignedBy).IsRequired().HasMaxLength(100);
+                entity.HasIndex(e => new { e.UserId, e.RoleId }).IsUnique();
+                entity.HasOne<AuthenticationUser>()
+                    .WithMany()
+                    .HasForeignKey(e => e.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne<AppRole>()
+                    .WithMany()
+                    .HasForeignKey(e => e.RoleId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<Permission>(entity =>
+            {
+                entity.ToTable("Permissions");
+                entity.HasKey(e => e.PermissionId);
+                entity.Property(e => e.PermissionCode).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.PermissionName).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Module).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.ActionType).IsRequired().HasMaxLength(20);
+                entity.Property(e => e.Description).HasMaxLength(255);
+                entity.HasIndex(e => e.PermissionCode).IsUnique();
+            });
+
+            modelBuilder.Entity<RolePermission>(entity =>
+            {
+                entity.ToTable("RolePermissions");
+                entity.HasKey(e => e.RolePermissionId);
+                entity.Property(e => e.AssignedBy).IsRequired().HasMaxLength(100);
+                entity.HasIndex(e => new { e.RoleId, e.PermissionId }).IsUnique();
+                entity.HasOne<AppRole>()
+                    .WithMany()
+                    .HasForeignKey(e => e.RoleId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne<Permission>()
+                    .WithMany()
+                    .HasForeignKey(e => e.PermissionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<RoleAccessRequest>(entity =>
+            {
+                entity.ToTable("RoleAccessRequests");
+                entity.HasKey(e => e.RoleAccessRequestId);
+                entity.Property(e => e.Reason).IsRequired().HasMaxLength(500);
+                entity.Property(e => e.Status).IsRequired().HasMaxLength(20);
+                entity.Property(e => e.ReviewComment).HasMaxLength(500);
+                entity.HasIndex(e => new { e.UserId, e.Status });
+                entity.HasIndex(e => new { e.RoleId, e.Status });
+                entity.HasOne<AuthenticationUser>()
+                    .WithMany()
+                    .HasForeignKey(e => e.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne<AppRole>()
+                    .WithMany()
+                    .HasForeignKey(e => e.RoleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne<AuthenticationUser>()
+                    .WithMany()
+                    .HasForeignKey(e => e.ReviewedByUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<RoleAssignmentAudit>(entity =>
+            {
+                entity.ToTable("RoleAssignmentAudit");
+                entity.HasKey(e => e.RoleAssignmentAuditId);
+                entity.Property(e => e.Action).HasColumnName("ActionType").IsRequired().HasMaxLength(20);
+                entity.Property(e => e.Reason).IsRequired().HasMaxLength(500);
+                entity.HasIndex(e => new { e.UserId, e.ChangedDate });
+                entity.HasOne<AuthenticationUser>()
+                    .WithMany()
+                    .HasForeignKey(e => e.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne<AppRole>()
+                    .WithMany()
+                    .HasForeignKey(e => e.RoleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne<AuthenticationUser>()
+                    .WithMany()
+                    .HasForeignKey(e => e.ChangedByUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             // ChartOfAccounts configuration
