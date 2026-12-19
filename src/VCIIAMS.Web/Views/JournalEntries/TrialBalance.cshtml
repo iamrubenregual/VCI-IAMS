@@ -11,6 +11,7 @@
         <p class="text-muted mb-0">Account balances from posted journal entries as of @Model.AsOf.ToString("MMM dd, yyyy").</p>
     </div>
     <div class="col-md-4 text-md-end mt-3 mt-md-0 d-print-none">
+        <a asp-controller="TrialBalanceSnapshots" asp-action="Index" class="btn btn-outline-secondary">Snapshot History</a>
         <button type="button" onclick="window.print()" class="btn btn-outline-dark">
             <i class="bi bi-printer me-1"></i> Print
         </button>
@@ -32,9 +33,18 @@
 </div>
 
 <div class="alert alert-info">
-    This report includes posted journal entries, including reversed originals and their posted reversals.
+    This is a live report. Saving a snapshot recalculates it using the current data.
+    It includes posted journal entries, including reversed originals and their posted reversals.
     Opening balances stored on accounts are not included; record them as balanced journal entries.
 </div>
+
+@if (Model.Lines.Count > 0)
+{
+    <form asp-controller="TrialBalanceSnapshots" asp-action="Create" method="post" class="mb-3 d-print-none">
+        <input type="hidden" name="asOf" value="@asOf" />
+        <button type="submit" class="btn btn-primary">Save Snapshot</button>
+    </form>
+}
 
 @if (Model.Lines.Count == 0)
 {
