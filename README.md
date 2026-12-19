@@ -7,7 +7,7 @@ This is the first implementation phase of the VCI-IAMS project for Valencia Coll
 
 ### Technology Stack
 - **Backend**: C# / ASP.NET Core 8.0 MVC
-- **Database**: Microsoft SQL Server
+- **Database**: MySQL 8.0+
 - **ORM**: Entity Framework Core 8.0
 - **Data Access**: Dapper (for stored procedures)
 - **UI Framework**: Bootstrap 5 (responsive web design)
@@ -33,8 +33,12 @@ VCI-IAMS/
 
 ### Database Setup
 
-#### 1. Execute SQL Scripts in Order
-Run the following scripts in SQL Server Management Studio (SSMS) or Azure Data Studio in sequence.
+#### 1. Install the database
+For a new MySQL installation, run `Database/MySQL_Migration.sql` in MySQL
+Workbench. It includes the trial balance snapshot tables and triggers.
+**Do not run it against an existing database:** it drops and recreates tables.
+For an existing installation without snapshots, use the additive
+`Database/09_TrialBalanceSnapshots.sql` migration instead.
 
 #### 2. Default Admin Credentials
 The default username is `admin`. For MySQL, set its password using the
@@ -65,6 +69,43 @@ open the General Ledger with the same cutoff date. Chart-of-accounts opening bal
 fields are not included; record opening balances as balanced journal entries to
 include them in the ledger and report.
 
+#### Trial Balance snapshots
+
+For existing installations without snapshots, select the existing MySQL database
+in MySQL Workbench and run `Database/09_TrialBalanceSnapshots.sql`. New installations
+already receive the snapshot tables and triggers from `Database/MySQL_Migration.sql`.
+The migration account needs permission to create tables and triggers. Back up the
+database before applying schema changes.
+
+The live Trial Balance can be saved as a new snapshot version for its as-of date.
+The save recalculates from the current posted journal lines, capturing account
+names, balances and journal details together. Saved snapshots and their approvals
+cannot be changed through the application or ordinary SQL updates/deletes; database
+administrators can alter schema and privileges and must be controlled separately.
+An authenticated, active user may view snapshots. Active Super Admin, Finance
+Director, Chief Accountant and Senior Accountant roles may save them; only the
+first three roles may approve them. Approval requires a different user from the
+creator and a non-empty, balanced snapshot. The database's existing `UserRoles`
+and active `Roles` determine access on each request. Create and assign another
+authorized user before attempting approval if there is only one user.
+
+Snapshot access controls do not protect the rest of the application, which does
+not yet enforce authorization. Secure the other accounting pages and database
+access before relying on snapshots as an audit control.
+
+For integration checks, run the following from the repository root with a MySQL
+connection to a database containing the application tables:
+
+```powershell
+$env:VCIIAMS_SNAPSHOT_TEST_CONNECTION = '<test server connection string>'
+dotnet run --project tests\VCIIAMS.SnapshotTests -- --create-and-drop-test-database
+```
+
+The test user needs permission to create and drop a temporary database and create
+tables and triggers. Tests copy table structures, not data, and remove their
+randomly named test database afterward. If the test process is forcibly stopped,
+an administrator may need to remove its `vci_tb_test_` database.
+
 ### Running the Application
 
 #### Authentication
@@ -85,11 +126,11 @@ rate limiting and automatic account lockout are not yet implemented.
 
 #### Prerequisites
 - .NET 8.0 SDK
-- SQL Server 2019 or later
+- MySQL 8.0+
 - Visual Studio 2022 or VS Code
 
 #### Steps
-1. Run all database scripts in the Database folder (in order)
+1. Set up the database as described above
 2. Update connection string in `appsettings.json`
 3. Run `dotnet restore` in the src/VCIIAMS.Web folder
 4. Run `dotnet run` to start the application

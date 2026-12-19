@@ -61,7 +61,7 @@
                     </a>
                 </li>
                 <li>
-                    <a asp-controller="JournalEntries" asp-action="TrialBalance" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "JournalEntries" && ViewContext.RouteData.Values["action"]?.ToString() == "TrialBalance" ? "active" : "")">
+                    <a asp-controller="JournalEntries" asp-action="TrialBalance" class="@((ViewContext.RouteData.Values["controller"]?.ToString() == "JournalEntries" && ViewContext.RouteData.Values["action"]?.ToString() == "TrialBalance") || ViewContext.RouteData.Values["controller"]?.ToString() == "TrialBalanceSnapshots" ? "active" : "")">
                         <i class="bi bi-file-earmark-text"></i>
                         <span class="menu-text">Trial Balance</span>
                     </a>

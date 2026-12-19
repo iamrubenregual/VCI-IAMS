@@ -25,6 +25,13 @@ namespace VCIIAMS.Web.Data
         public DbSet<JournalEntryType> JournalEntryTypes { get; set; }
         public DbSet<JournalEntry> JournalEntries { get; set; }
         public DbSet<JournalEntryLine> JournalEntryLines { get; set; }
+        public DbSet<UserRole> UserRoles { get; set; }
+        public DbSet<Role> Roles { get; set; }
+        public DbSet<TrialBalanceSnapshot> TrialBalanceSnapshots { get; set; }
+        public DbSet<TrialBalanceSnapshotAccount> TrialBalanceSnapshotAccounts { get; set; }
+        public DbSet<TrialBalanceSnapshotDetail> TrialBalanceSnapshotDetails { get; set; }
+        public DbSet<TrialBalanceSnapshotApproval> TrialBalanceSnapshotApprovals { get; set; }
+        public DbSet<TrialBalanceSnapshotSequence> TrialBalanceSnapshotSequences { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -34,6 +41,44 @@ namespace VCIIAMS.Web.Data
             {
                 entity.ToTable("Users");
                 entity.HasKey(e => e.UserId);
+            });
+
+            modelBuilder.Entity<UserRole>().ToTable("UserRoles").HasKey(e => e.UserRoleId);
+            modelBuilder.Entity<Role>().ToTable("Roles").HasKey(e => e.RoleId);
+            modelBuilder.Entity<TrialBalanceSnapshotSequence>(entity =>
+            {
+                entity.ToTable("TrialBalanceSnapshotSequences");
+                entity.HasKey(e => e.AsOfDate);
+                entity.Property(e => e.AsOfDate).HasColumnType("date");
+            });
+            modelBuilder.Entity<TrialBalanceSnapshot>(entity =>
+            {
+                entity.ToTable("TrialBalanceSnapshots");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.AsOfDate).HasColumnType("date");
+                entity.HasIndex(e => new { e.AsOfDate, e.Version }).IsUnique();
+                entity.HasMany(e => e.Accounts).WithOne().HasForeignKey(e => e.SnapshotId);
+                entity.HasOne(e => e.Approval).WithOne().HasForeignKey<TrialBalanceSnapshotApproval>(e => e.SnapshotId);
+            });
+            modelBuilder.Entity<TrialBalanceSnapshotAccount>(entity =>
+            {
+                entity.ToTable("TrialBalanceSnapshotAccounts");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.NetBalance).HasColumnType("decimal(18,2)");
+                entity.HasMany(e => e.Details).WithOne().HasForeignKey(e => e.SnapshotAccountId);
+            });
+            modelBuilder.Entity<TrialBalanceSnapshotDetail>(entity =>
+            {
+                entity.ToTable("TrialBalanceSnapshotDetails");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.EntryDate).HasColumnType("date");
+                entity.Property(e => e.DebitAmount).HasColumnType("decimal(18,2)");
+                entity.Property(e => e.CreditAmount).HasColumnType("decimal(18,2)");
+            });
+            modelBuilder.Entity<TrialBalanceSnapshotApproval>(entity =>
+            {
+                entity.ToTable("TrialBalanceSnapshotApprovals");
+                entity.HasKey(e => e.SnapshotId);
             });
 
             // ChartOfAccounts configuration
