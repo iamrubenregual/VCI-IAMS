@@ -25,6 +25,10 @@
             <h2 id="login-heading">Sign In</h2>
             <p class="login-intro">Please enter your login information to continue to your dashboard.</p>
 
+            @if (TempData["PasswordChanged"] is string message)
+            {
+                <div class="alert alert-success" role="status">@message</div>
+            }
             <form asp-controller="Account" asp-action="Login" method="post">
                 <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
                 <div class="login-field">

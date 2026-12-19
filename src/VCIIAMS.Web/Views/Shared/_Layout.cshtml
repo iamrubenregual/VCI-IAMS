@@ -1,3 +1,11 @@
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
+@{
+    var permissions = User.Identity?.IsAuthenticated == true
+        ? await AccessControlService.GetPermissionsAsync(User)
+        : new HashSet<string>();
+    var username = User.Identity?.Name ?? "Account";
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -28,45 +36,62 @@
         <nav>
             <ul class="sidebar-menu">
                 <li class="menu-section">MAIN</li>
-                <li>
-                    <a asp-controller="Home" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Home" ? "active" : "")">
-                        <i class="bi bi-speedometer2"></i>
-                        <span class="menu-text">Dashboard</span>
-                    </a>
-                </li>
+                @if (permissions.Contains(PermissionCodes.DashboardView))
+                {
+                    <li>
+                        <a asp-controller="Home" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Home" ? "active" : "")">
+                            <i class="bi bi-speedometer2"></i>
+                            <span class="menu-text">Dashboard</span>
+                        </a>
+                    </li>
+                }
 
                 <li class="menu-section">ACCOUNTING</li>
-                <li>
-                    <a href="/ChartOfAccounts" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "ChartOfAccounts" ? "active" : "")">
-                        <i class="bi bi-list-ul"></i>
-                        <span class="menu-text">Chart of Accounts</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="/FiscalPeriods" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "FiscalPeriods" ? "active" : "")">
-                        <i class="bi bi-calendar-range"></i>
-                        <span class="menu-text">Fiscal Periods</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="/JournalEntries" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "JournalEntries" && ViewContext.RouteData.Values["action"]?.ToString() != "GeneralLedger" && ViewContext.RouteData.Values["action"]?.ToString() != "TrialBalance" ? "active" : "")">
-                        <i class="bi bi-journal-text"></i>
-                        <span class="menu-text">Journal Entries</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="/JournalEntries/GeneralLedger" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "JournalEntries" && ViewContext.RouteData.Values["action"]?.ToString() == "GeneralLedger" ? "active" : "")">
-                        <i class="bi bi-book"></i>
-                        <span class="menu-text">General Ledger</span>
-                    </a>
-                </li>
-                <li>
-                    <a asp-controller="JournalEntries" asp-action="TrialBalance" class="@((ViewContext.RouteData.Values["controller"]?.ToString() == "JournalEntries" && ViewContext.RouteData.Values["action"]?.ToString() == "TrialBalance") || ViewContext.RouteData.Values["controller"]?.ToString() == "TrialBalanceSnapshots" ? "active" : "")">
-                        <i class="bi bi-file-earmark-text"></i>
-                        <span class="menu-text">Trial Balance</span>
-                    </a>
-                </li>
-
+                @if (permissions.Contains(PermissionCodes.ChartOfAccountsView))
+                {
+                    <li>
+                        <a asp-controller="ChartOfAccounts" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "ChartOfAccounts" ? "active" : "")">
+                            <i class="bi bi-list-ul"></i>
+                            <span class="menu-text">Chart of Accounts</span>
+                        </a>
+                    </li>
+                }
+                @if (permissions.Contains(PermissionCodes.FiscalPeriodsView))
+                {
+                    <li>
+                        <a asp-controller="FiscalPeriods" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "FiscalPeriods" ? "active" : "")">
+                            <i class="bi bi-calendar-range"></i>
+                            <span class="menu-text">Fiscal Periods</span>
+                        </a>
+                    </li>
+                }
+                @if (permissions.Contains(PermissionCodes.JournalEntriesView))
+                {
+                    <li>
+                        <a asp-controller="JournalEntries" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "JournalEntries" && ViewContext.RouteData.Values["action"]?.ToString() != "GeneralLedger" && ViewContext.RouteData.Values["action"]?.ToString() != "TrialBalance" ? "active" : "")">
+                            <i class="bi bi-journal-text"></i>
+                            <span class="menu-text">Journal Entries</span>
+                        </a>
+                    </li>
+                }
+                @if (permissions.Contains(PermissionCodes.GeneralLedgerView))
+                {
+                    <li>
+                        <a asp-controller="JournalEntries" asp-action="GeneralLedger" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "JournalEntries" && ViewContext.RouteData.Values["action"]?.ToString() == "GeneralLedger" ? "active" : "")">
+                            <i class="bi bi-book"></i>
+                            <span class="menu-text">General Ledger</span>
+                        </a>
+                    </li>
+                }
+                @if (permissions.Contains(PermissionCodes.TrialBalanceView))
+                {
+                    <li>
+                        <a asp-controller="JournalEntries" asp-action="TrialBalance" class="@((ViewContext.RouteData.Values["controller"]?.ToString() == "JournalEntries" && ViewContext.RouteData.Values["action"]?.ToString() == "TrialBalance") || ViewContext.RouteData.Values["controller"]?.ToString() == "TrialBalanceSnapshots" ? "active" : "")">
+                            <i class="bi bi-file-earmark-text"></i>
+                            <span class="menu-text">Trial Balance</span>
+                        </a>
+                    </li>
+                }
                 <li class="menu-section">PHASE 2 & 3</li>
                 <li>
                     <a href="#" style="opacity: 0.5; cursor: not-allowed;">
@@ -82,12 +107,42 @@
                 </li>
 
                 <li class="menu-section">SYSTEM</li>
-                <li>
-                    <a href="#" style="opacity: 0.5; cursor: not-allowed;">
-                        <i class="bi bi-gear"></i>
-                        <span class="menu-text">Settings</span>
-                    </a>
-                </li>
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <li>
+                        <a asp-controller="AccessRequests" asp-action="MyRequests" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "AccessRequests" && ViewContext.RouteData.Values["action"]?.ToString() == "MyRequests" ? "active" : "")">
+                            <i class="bi bi-person-lock"></i>
+                            <span class="menu-text">My Access Requests</span>
+                        </a>
+                    </li>
+                }
+                @if (permissions.Contains(PermissionCodes.AccessRequestsReview))
+                {
+                    <li>
+                        <a asp-controller="AccessRequests" asp-action="Review" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "AccessRequests" && ViewContext.RouteData.Values["action"]?.ToString() == "Review" ? "active" : "")">
+                            <i class="bi bi-person-check"></i>
+                            <span class="menu-text">Review Role Requests</span>
+                        </a>
+                    </li>
+                }
+                @if (permissions.Contains(PermissionCodes.RoleAssignmentsManage))
+                {
+                    <li>
+                        <a asp-controller="AccessRequests" asp-action="Assignments" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "AccessRequests" && ViewContext.RouteData.Values["action"]?.ToString() == "Assignments" ? "active" : "")">
+                            <i class="bi bi-people"></i>
+                            <span class="menu-text">Role Assignments</span>
+                        </a>
+                    </li>
+                }
+                @if (permissions.Contains(PermissionCodes.UserCreate))
+                {
+                    <li>
+                        <a asp-controller="Users" asp-action="Create" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Users" ? "active" : "")">
+                            <i class="bi bi-person-plus"></i>
+                            <span class="menu-text">Create User</span>
+                        </a>
+                    </li>
+                }
             </ul>
         </nav>
     </aside>
@@ -101,8 +156,8 @@
                 <div class="user-menu">
                     @if (User.Identity?.IsAuthenticated == true)
                     {
-                        <div class="user-avatar">@User.Identity.Name?.Substring(0, 1).ToUpperInvariant()</div>
-                        <span style="font-weight: 500;">@User.Identity.Name</span>
+                        <div class="user-avatar">@username.Substring(0, 1).ToUpperInvariant()</div>
+                        <span style="font-weight: 500;">@username</span>
                         <form asp-controller="Account" asp-action="Logout" method="post">
                             <button type="submit" class="btn btn-sm btn-outline-secondary">Sign out</button>
                         </form>

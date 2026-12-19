@@ -1,9 +1,12 @@
 @model JournalEntry
 @using VCIIAMS.Web.Services.HelperService
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 
 @{
     ViewData["Title"] = $"Journal Entry - {Model.JournalNumber}";
     ViewData["Breadcrumb"] = $"<li class='breadcrumb-item'><a href='/JournalEntries'>Journal Entries</a></li><li class='breadcrumb-item active'>{Model.JournalNumber}</li>";
+    var permissions = await AccessControlService.GetPermissionsAsync(User);
 }
 
 <!-- Action Bar (Hidden when printing) -->
@@ -19,30 +22,42 @@
     <div class="d-flex gap-2">
         @if (Model.Status == "DRAFT")
         {
-            <form asp-action="Post" asp-route-id="@Model.JournalEntryId" method="post" class="d-inline" onsubmit="return confirm('Post journal entry @Model.JournalNumber to the General Ledger? This action updates account balances.');">
-                @Html.AntiForgeryToken()
-                <button type="submit" class="btn btn-success">
-                    <i class="bi bi-check2-circle me-1"></i> Post to GL
-                </button>
-            </form>
-            <form asp-action="Void" asp-route-id="@Model.JournalEntryId" method="post" class="d-inline" onsubmit="return confirm('Void this draft journal entry?');">
-                @Html.AntiForgeryToken()
-                <button type="submit" class="btn btn-outline-warning">
-                    <i class="bi bi-slash-circle me-1"></i> Void
-                </button>
-            </form>
-            <form asp-action="Delete" asp-route-id="@Model.JournalEntryId" method="post" class="d-inline" onsubmit="return confirm('Delete this draft entry permanently?');">
-                @Html.AntiForgeryToken()
-                <button type="submit" class="btn btn-outline-danger">
-                    <i class="bi bi-trash me-1"></i> Delete
-                </button>
-            </form>
+            @if (permissions.Contains(PermissionCodes.JournalEntriesPost))
+            {
+                <form asp-action="Post" asp-route-id="@Model.JournalEntryId" method="post" class="d-inline" onsubmit="return confirm('Post journal entry @Model.JournalNumber to the General Ledger? This action updates account balances.');">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-check2-circle me-1"></i> Post to GL
+                    </button>
+                </form>
+            }
+            @if (permissions.Contains(PermissionCodes.JournalEntriesVoid))
+            {
+                <form asp-action="Void" asp-route-id="@Model.JournalEntryId" method="post" class="d-inline" onsubmit="return confirm('Void this draft journal entry?');">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-outline-warning">
+                        <i class="bi bi-slash-circle me-1"></i> Void
+                    </button>
+                </form>
+            }
+            @if (permissions.Contains(PermissionCodes.JournalEntriesDelete))
+            {
+                <form asp-action="Delete" asp-route-id="@Model.JournalEntryId" method="post" class="d-inline" onsubmit="return confirm('Delete this draft entry permanently?');">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-outline-danger">
+                        <i class="bi bi-trash me-1"></i> Delete
+                    </button>
+                </form>
+            }
         }
         else if (Model.Status == "POSTED")
         {
-            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reverseModal">
-                <i class="bi bi-arrow-counterclockwise me-1"></i> Reverse Entry
-            </button>
+            @if (permissions.Contains(PermissionCodes.JournalEntriesReverse))
+            {
+                <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reverseModal">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Reverse Entry
+                </button>
+            }
         }
     </div>
 </div>
@@ -196,7 +211,7 @@
 </div>
 
 <!-- Reversal Modal -->
-@if (Model.Status == "POSTED")
+@if (Model.Status == "POSTED" && permissions.Contains(PermissionCodes.JournalEntriesReverse))
 {
     <div class="modal fade" id="reverseModal" tabindex="-1" aria-labelledby="reverseModalLabel" aria-hidden="true">
         <div class="modal-dialog">

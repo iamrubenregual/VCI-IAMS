@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using VCIIAMS.Web.Models;
+using VCIIAMS.Web.Security;
 using VCIIAMS.Web.Services;
 
 namespace VCIIAMS.Web.Controllers
@@ -10,21 +12,25 @@ namespace VCIIAMS.Web.Controllers
         private readonly IJournalEntryService _journalService;
         private readonly IChartOfAccountService _accountService;
         private readonly IFiscalPeriodService _fiscalPeriodService;
+        private readonly IAuthorizationService _authorizationService;
         private readonly ILogger<JournalEntriesController> _logger;
 
         public JournalEntriesController(
             IJournalEntryService journalService,
             IChartOfAccountService accountService,
             IFiscalPeriodService fiscalPeriodService,
+            IAuthorizationService authorizationService,
             ILogger<JournalEntriesController> logger)
         {
             _journalService = journalService;
             _accountService = accountService;
             _fiscalPeriodService = fiscalPeriodService;
+            _authorizationService = authorizationService;
             _logger = logger;
         }
 
         // GET: /JournalEntries
+        [Authorize(Policy = PermissionPolicies.JournalEntriesView)]
         public async Task<IActionResult> Index(JournalEntryFilterViewModel filter)
         {
             try
@@ -60,6 +66,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: /JournalEntries/Details/5
+        [Authorize(Policy = PermissionPolicies.JournalEntriesView)]
         public async Task<IActionResult> Details(int id)
         {
             try
@@ -89,6 +96,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: /JournalEntries/Create
+        [Authorize(Policy = PermissionPolicies.JournalEntriesCreate)]
         public async Task<IActionResult> Create()
         {
             try
@@ -122,9 +130,16 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: /JournalEntries/Create
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.JournalEntriesCreate)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(JournalEntryCreateViewModel model, string? submitAction)
         {
+            if (submitAction == "SaveAndPost"
+                && !(await _authorizationService.AuthorizeAsync(User, PermissionPolicies.JournalEntriesPost)).Succeeded)
+            {
+                return Forbid();
+            }
+
             try
             {
                 // Filter out blank lines
@@ -152,7 +167,8 @@ namespace VCIIAMS.Web.Controllers
                     return View(model);
                 }
 
-                var username = User?.Identity?.Name ?? "admin";
+                var username = User.Identity?.Name
+                    ?? throw new InvalidOperationException("The authenticated user has no username claim.");
                 var entry = new JournalEntry
                 {
                     JournalNumber = model.JournalNumber ?? await _journalService.GenerateNextJournalNumberAsync(),
@@ -208,12 +224,14 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: /JournalEntries/Post/5
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.JournalEntriesPost)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Post(int id)
         {
             try
             {
-                var username = User?.Identity?.Name ?? "admin";
+                var username = User.Identity?.Name
+                    ?? throw new InvalidOperationException("The authenticated user has no username claim.");
                 var result = await _journalService.PostJournalEntryAsync(id, username);
 
                 if (result.Success)
@@ -233,12 +251,14 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: /JournalEntries/Reverse
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.JournalEntriesReverse)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Reverse(JournalEntryReverseViewModel model)
         {
             try
             {
-                var username = User?.Identity?.Name ?? "admin";
+                var username = User.Identity?.Name
+                    ?? throw new InvalidOperationException("The authenticated user has no username claim.");
                 var result = await _journalService.ReverseJournalEntryAsync(
                     model.OriginalJournalEntryId,
                     model.ReversalPeriodId,
@@ -268,12 +288,14 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: /JournalEntries/Void/5
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.JournalEntriesVoid)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Void(int id)
         {
             try
             {
-                var username = User?.Identity?.Name ?? "admin";
+                var username = User.Identity?.Name
+                    ?? throw new InvalidOperationException("The authenticated user has no username claim.");
                 var result = await _journalService.VoidJournalEntryAsync(id, username);
 
                 if (result.Success)
@@ -293,6 +315,7 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: /JournalEntries/Delete/5
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.JournalEntriesDelete)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
@@ -315,6 +338,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: /JournalEntries/GeneralLedger
+        [Authorize(Policy = PermissionPolicies.GeneralLedgerView)]
         public async Task<IActionResult> GeneralLedger(int? accountId, int? fiscalPeriodId, DateTime? fromDate, DateTime? toDate)
         {
             try
@@ -345,6 +369,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: /JournalEntries/TrialBalance
+        [Authorize(Policy = PermissionPolicies.TrialBalanceView)]
         public async Task<IActionResult> TrialBalance(DateTime? asOf)
         {
             if (!ModelState.IsValid)

@@ -1,8 +1,11 @@
 @model FiscalYear
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 
 @{
     ViewData["Title"] = "Fiscal Year Details";
     ViewData["Breadcrumb"] = $"<li class='breadcrumb-item'><a href='/FiscalPeriods'>Fiscal Years</a></li><li class='breadcrumb-item active'>{Model.FiscalYearCode}</li>";
+    var permissions = await AccessControlService.GetPermissionsAsync(User);
 }
 
 <div class="row">
@@ -83,11 +86,14 @@
                         <i class="bi bi-arrow-left"></i> Back to List
                     </a>
                     <div>
-                        @if (!Model.IsClosed)
+                        @if (!Model.IsClosed && permissions.Contains(PermissionCodes.FiscalYearEdit))
                         {
                             <a asp-action="EditYear" asp-route-id="@Model.FiscalYearId" class="btn btn-primary">
                                 <i class="bi bi-pencil"></i> Edit
                             </a>
+                        }
+                        @if (!Model.IsClosed && permissions.Contains(PermissionCodes.FiscalYearClose))
+                        {
                             <button type="button" class="btn btn-warning"
                                     onclick="closeFiscalYear(@Model.FiscalYearId, '@Model.FiscalYearName')">
                                 <i class="bi bi-lock"></i> Close Fiscal Year
@@ -192,7 +198,7 @@
                                             }
                                         </td>
                                         <td class="text-center">
-                                            @if (!period.IsClosed && !Model.IsClosed)
+                                            @if (!period.IsClosed && !Model.IsClosed && permissions.Contains(PermissionCodes.FiscalPeriodClose))
                                             {
                                                 <button type="button" class="btn btn-sm btn-outline-warning"
                                                         onclick="closePeriod(@period.FiscalPeriodId, '@period.PeriodName', @Model.FiscalYearId)">
@@ -223,7 +229,9 @@
     </div>
 </div>
 
-<!-- Modals -->
+@if (permissions.Contains(PermissionCodes.FiscalYearClose))
+{
+<!-- Fiscal year close modal -->
 <div class="modal fade" id="closeFiscalYearModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -252,7 +260,10 @@
         </div>
     </div>
 </div>
+}
 
+@if (permissions.Contains(PermissionCodes.FiscalPeriodClose))
+{
 <div class="modal fade" id="closePeriodModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -282,6 +293,7 @@
         </div>
     </div>
 </div>
+}
 
 @section Scripts {
     <script>

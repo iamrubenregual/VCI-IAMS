@@ -1,22 +1,21 @@
 -- ============================================================================
--- VCI-IAMS Database Migration: MSSQL to MySQL 8.0+
+-- VCI-IAMS fresh production installation for MySQL 8.0+
 -- Valencia Colleges (Bukidnon), Inc.
--- Phase 1 & Phase 2 General Ledger Migration Script
+-- Creates a new vciiams database. Never run this script against an existing
+-- installation; use versioned upgrade scripts instead. Stop on any SQL error.
+-- An administrator must set the initial admin password after installation.
 -- ============================================================================
 
 SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-SET FOREIGN_KEY_CHECKS = 0;
 
 -- ----------------------------------------------------------------------------
 -- Database Initialization
 -- ----------------------------------------------------------------------------
-CREATE DATABASE IF NOT EXISTS `vciiams`
+CREATE DATABASE `vciiams`
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_0900_ai_ci;
 
 USE `vciiams`;
-
-SET GLOBAL log_bin_trust_function_creators = 1;
 
 -- ============================================================================
 -- 1. TABLES & CONSTRAINTS
@@ -25,7 +24,6 @@ SET GLOBAL log_bin_trust_function_creators = 1;
 -- ----------------------------------------------------------------------------
 -- Table: Departments
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `Departments`;
 CREATE TABLE `Departments` (
     `DepartmentId` INT AUTO_INCREMENT NOT NULL,
     `DepartmentCode` VARCHAR(20) NOT NULL,
@@ -47,7 +45,6 @@ CREATE TABLE `Departments` (
 -- ----------------------------------------------------------------------------
 -- Table: Users
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `Users`;
 CREATE TABLE `Users` (
     `UserId` INT AUTO_INCREMENT NOT NULL,
     `Username` VARCHAR(50) NOT NULL,
@@ -60,6 +57,7 @@ CREATE TABLE `Users` (
     `DepartmentId` INT NULL,
     `IsActive` BOOLEAN NOT NULL DEFAULT 1,
     `IsLocked` BOOLEAN NOT NULL DEFAULT 0,
+    `MustChangePassword` BOOLEAN NOT NULL DEFAULT 0,
     `LastLoginDate` DATETIME NULL,
     `FailedLoginAttempts` INT NOT NULL DEFAULT 0,
     `CreatedBy` VARCHAR(100) NOT NULL,
@@ -77,7 +75,6 @@ CREATE TABLE `Users` (
 -- ----------------------------------------------------------------------------
 -- Table: Roles
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `Roles`;
 CREATE TABLE `Roles` (
     `RoleId` INT AUTO_INCREMENT NOT NULL,
     `RoleName` VARCHAR(50) NOT NULL,
@@ -94,7 +91,6 @@ CREATE TABLE `Roles` (
 -- ----------------------------------------------------------------------------
 -- Table: UserRoles
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `UserRoles`;
 CREATE TABLE `UserRoles` (
     `UserRoleId` INT AUTO_INCREMENT NOT NULL,
     `UserId` INT NOT NULL,
@@ -111,10 +107,81 @@ CREATE TABLE `UserRoles` (
         REFERENCES `Roles` (`RoleId`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE `Permissions` (
+    `PermissionId` INT AUTO_INCREMENT NOT NULL,
+    `PermissionCode` VARCHAR(50) NOT NULL,
+    `PermissionName` VARCHAR(100) NOT NULL,
+    `Module` VARCHAR(50) NOT NULL,
+    `ActionType` VARCHAR(20) NOT NULL,
+    `Description` VARCHAR(255) NULL,
+    `IsActive` BOOLEAN NOT NULL DEFAULT 1,
+    PRIMARY KEY (`PermissionId`),
+    UNIQUE KEY `UK_Permissions_Code` (`PermissionCode`),
+    INDEX `IX_Permissions_Module_Action` (`Module`, `ActionType`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `RolePermissions` (
+    `RolePermissionId` INT AUTO_INCREMENT NOT NULL,
+    `RoleId` INT NOT NULL,
+    `PermissionId` INT NOT NULL,
+    `AssignedBy` VARCHAR(100) NOT NULL,
+    `AssignedDate` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`RolePermissionId`),
+    UNIQUE KEY `UK_RolePermissions_Role_Permission` (`RoleId`, `PermissionId`),
+    INDEX `IX_RolePermissions_PermissionId` (`PermissionId`),
+    CONSTRAINT `FK_RolePermissions_Role` FOREIGN KEY (`RoleId`)
+        REFERENCES `Roles` (`RoleId`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `FK_RolePermissions_Permission` FOREIGN KEY (`PermissionId`)
+        REFERENCES `Permissions` (`PermissionId`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `RoleAccessRequests` (
+    `RoleAccessRequestId` INT AUTO_INCREMENT NOT NULL,
+    `UserId` INT NOT NULL,
+    `RoleId` INT NOT NULL,
+    `Reason` VARCHAR(500) NOT NULL,
+    `Status` VARCHAR(20) NOT NULL DEFAULT 'Pending',
+    `RequestedDate` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `ReviewedByUserId` INT NULL,
+    `ReviewedDate` DATETIME NULL,
+    `ReviewComment` VARCHAR(500) NULL,
+    PRIMARY KEY (`RoleAccessRequestId`),
+    INDEX `IX_RoleAccessRequests_User_Role_Status` (`UserId`, `RoleId`, `Status`),
+    INDEX `IX_RoleAccessRequests_Status_RequestedDate` (`Status`, `RequestedDate`),
+    INDEX `IX_RoleAccessRequests_RoleId_Status` (`RoleId`, `Status`),
+    CONSTRAINT `CHK_RoleAccessRequests_Status`
+        CHECK (`Status` IN ('Pending', 'Approved', 'Rejected')),
+    CONSTRAINT `FK_RoleAccessRequests_User` FOREIGN KEY (`UserId`)
+        REFERENCES `Users` (`UserId`) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT `FK_RoleAccessRequests_Role` FOREIGN KEY (`RoleId`)
+        REFERENCES `Roles` (`RoleId`) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT `FK_RoleAccessRequests_Reviewer` FOREIGN KEY (`ReviewedByUserId`)
+        REFERENCES `Users` (`UserId`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `RoleAssignmentAudit` (
+    `RoleAssignmentAuditId` INT AUTO_INCREMENT NOT NULL,
+    `UserId` INT NOT NULL,
+    `RoleId` INT NOT NULL,
+    `ChangedByUserId` INT NOT NULL,
+    `ActionType` VARCHAR(20) NOT NULL,
+    `Reason` VARCHAR(500) NOT NULL,
+    `ChangedDate` DATETIME NOT NULL,
+    PRIMARY KEY (`RoleAssignmentAuditId`),
+    INDEX `IX_RoleAssignmentAudit_User_ChangedDate` (`UserId`, `ChangedDate`),
+    CONSTRAINT `CHK_RoleAssignmentAudit_ActionType`
+        CHECK (`ActionType` IN ('Granted', 'Revoked')),
+    CONSTRAINT `FK_RoleAssignmentAudit_User` FOREIGN KEY (`UserId`)
+        REFERENCES `Users` (`UserId`) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT `FK_RoleAssignmentAudit_Role` FOREIGN KEY (`RoleId`)
+        REFERENCES `Roles` (`RoleId`) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT `FK_RoleAssignmentAudit_ChangedBy` FOREIGN KEY (`ChangedByUserId`)
+        REFERENCES `Users` (`UserId`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- ----------------------------------------------------------------------------
 -- Table: AuditLogs
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `AuditLogs`;
 CREATE TABLE `AuditLogs` (
     `AuditLogId` BIGINT AUTO_INCREMENT NOT NULL,
     `UserId` INT NULL,
@@ -139,7 +206,6 @@ CREATE TABLE `AuditLogs` (
 -- ----------------------------------------------------------------------------
 -- Table: AccountTypes
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `AccountTypes`;
 CREATE TABLE `AccountTypes` (
     `AccountTypeId` INT AUTO_INCREMENT NOT NULL,
     `TypeCode` VARCHAR(20) NOT NULL,
@@ -162,7 +228,6 @@ CREATE TABLE `AccountTypes` (
 -- ----------------------------------------------------------------------------
 -- Table: ChartOfAccounts
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `ChartOfAccounts`;
 CREATE TABLE `ChartOfAccounts` (
     `AccountId` INT AUTO_INCREMENT NOT NULL,
     `AccountCode` VARCHAR(50) NOT NULL,
@@ -200,7 +265,6 @@ CREATE TABLE `ChartOfAccounts` (
 -- ----------------------------------------------------------------------------
 -- Table: FiscalYears
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `FiscalYears`;
 CREATE TABLE `FiscalYears` (
     `FiscalYearId` INT AUTO_INCREMENT NOT NULL,
     `FiscalYearCode` VARCHAR(20) NOT NULL,
@@ -226,7 +290,6 @@ CREATE TABLE `FiscalYears` (
 -- ----------------------------------------------------------------------------
 -- Table: FiscalPeriods
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `FiscalPeriods`;
 CREATE TABLE `FiscalPeriods` (
     `FiscalPeriodId` INT AUTO_INCREMENT NOT NULL,
     `FiscalYearId` INT NOT NULL,
@@ -259,7 +322,6 @@ CREATE TABLE `FiscalPeriods` (
 -- ----------------------------------------------------------------------------
 -- Table: AccountBalances
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `AccountBalances`;
 CREATE TABLE `AccountBalances` (
     `AccountBalanceId` BIGINT AUTO_INCREMENT NOT NULL,
     `AccountId` INT NOT NULL,
@@ -283,7 +345,6 @@ CREATE TABLE `AccountBalances` (
 -- ----------------------------------------------------------------------------
 -- Table: JournalEntryTypes
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `JournalEntryTypes`;
 CREATE TABLE `JournalEntryTypes` (
     `JournalEntryTypeId` INT AUTO_INCREMENT NOT NULL,
     `TypeCode` VARCHAR(20) NOT NULL,
@@ -302,7 +363,6 @@ CREATE TABLE `JournalEntryTypes` (
 -- ----------------------------------------------------------------------------
 -- Table: JournalEntries
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `JournalEntries`;
 CREATE TABLE `JournalEntries` (
     `JournalEntryId` INT AUTO_INCREMENT NOT NULL,
     `JournalNumber` VARCHAR(30) NOT NULL,
@@ -344,7 +404,6 @@ CREATE TABLE `JournalEntries` (
 -- ----------------------------------------------------------------------------
 -- Table: JournalEntryLines
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `JournalEntryLines`;
 CREATE TABLE `JournalEntryLines` (
     `JournalEntryLineId` BIGINT AUTO_INCREMENT NOT NULL,
     `JournalEntryId` INT NOT NULL,
@@ -376,17 +435,13 @@ CREATE TABLE `JournalEntryLines` (
 -- ----------------------------------------------------------------------------
 -- Sequence Simulation Table (Replaces MSSQL seq_JournalEntryNumber)
 -- ----------------------------------------------------------------------------
-DROP TABLE IF EXISTS `JournalEntrySequence`;
 CREATE TABLE `JournalEntrySequence` (
     `Id` INT NOT NULL,
     `CurrentValue` BIGINT NOT NULL,
     PRIMARY KEY (`Id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-INSERT INTO `JournalEntrySequence` (`Id`, `CurrentValue`) VALUES (1, 0)
-ON DUPLICATE KEY UPDATE `Id` = `Id`;
-
-SET FOREIGN_KEY_CHECKS = 1;
+INSERT INTO `JournalEntrySequence` (`Id`, `CurrentValue`) VALUES (1, 0);
 
 -- ============================================================================
 -- 2. FUNCTIONS
@@ -395,7 +450,6 @@ SET FOREIGN_KEY_CHECKS = 1;
 DELIMITER $$
 
 -- Function: fn_GetAccountHierarchyPath
-DROP FUNCTION IF EXISTS `fn_GetAccountHierarchyPath`$$
 CREATE FUNCTION `fn_GetAccountHierarchyPath`(p_AccountId INT)
 RETURNS VARCHAR(1000)
 READS SQL DATA
@@ -434,7 +488,6 @@ BEGIN
 END$$
 
 -- Function: fn_GetCurrentFiscalPeriod
-DROP FUNCTION IF EXISTS `fn_GetCurrentFiscalPeriod`$$
 CREATE FUNCTION `fn_GetCurrentFiscalPeriod`()
 RETURNS INT
 READS SQL DATA
@@ -462,7 +515,6 @@ BEGIN
 END$$
 
 -- Function: fn_AccountHasTransactions
-DROP FUNCTION IF EXISTS `fn_AccountHasTransactions`$$
 CREATE FUNCTION `fn_AccountHasTransactions`(p_AccountId INT)
 RETURNS BOOLEAN
 READS SQL DATA
@@ -487,7 +539,6 @@ BEGIN
 END$$
 
 -- Function: fn_GetFiscalYearStatus
-DROP FUNCTION IF EXISTS `fn_GetFiscalYearStatus`$$
 CREATE FUNCTION `fn_GetFiscalYearStatus`(p_FiscalYearId INT)
 RETURNS VARCHAR(20)
 READS SQL DATA
@@ -528,7 +579,7 @@ DELIMITER ;
 -- ============================================================================
 
 -- View: vw_ChartOfAccountsWithDetails
-CREATE OR REPLACE VIEW `vw_ChartOfAccountsWithDetails` AS
+CREATE VIEW `vw_ChartOfAccountsWithDetails` AS
 SELECT
     coa.AccountId,
     coa.AccountCode,
@@ -562,7 +613,7 @@ LEFT JOIN ChartOfAccounts parent ON coa.ParentAccountId = parent.AccountId
 LEFT JOIN Departments d ON coa.DepartmentId = d.DepartmentId;
 
 -- View: vw_FiscalPeriodsWithYearDetails
-CREATE OR REPLACE VIEW `vw_FiscalPeriodsWithYearDetails` AS
+CREATE VIEW `vw_FiscalPeriodsWithYearDetails` AS
 SELECT
     fp.FiscalPeriodId,
     fp.FiscalYearId,
@@ -595,7 +646,7 @@ FROM FiscalPeriods fp
 INNER JOIN FiscalYears fy ON fp.FiscalYearId = fy.FiscalYearId;
 
 -- View: vw_AccountBalancesSummary
-CREATE OR REPLACE VIEW `vw_AccountBalancesSummary` AS
+CREATE VIEW `vw_AccountBalancesSummary` AS
 SELECT
     ab.AccountBalanceId,
     ab.AccountId,
@@ -626,7 +677,7 @@ INNER JOIN FiscalPeriods fp ON ab.FiscalPeriodId = fp.FiscalPeriodId
 INNER JOIN FiscalYears fy ON fp.FiscalYearId = fy.FiscalYearId;
 
 -- View: vw_ActiveAccountsHierarchy (MySQL 8.0+ Recursive CTE)
-CREATE OR REPLACE VIEW `vw_ActiveAccountsHierarchy` AS
+CREATE VIEW `vw_ActiveAccountsHierarchy` AS
 WITH RECURSIVE AccountHierarchy AS (
     SELECT
         AccountId,
@@ -673,7 +724,7 @@ INNER JOIN ChartOfAccounts coa ON h.AccountId = coa.AccountId
 INNER JOIN AccountTypes at ON coa.AccountTypeId = at.AccountTypeId;
 
 -- View: vw_JournalEntriesWithDetails
-CREATE OR REPLACE VIEW `vw_JournalEntriesWithDetails` AS
+CREATE VIEW `vw_JournalEntriesWithDetails` AS
 SELECT
     je.JournalEntryId,
     je.JournalNumber,
@@ -710,7 +761,7 @@ INNER JOIN JournalEntryTypes jet ON je.JournalEntryTypeId = jet.JournalEntryType
 LEFT JOIN JournalEntries rev ON je.ReversalOfJournalEntryId = rev.JournalEntryId;
 
 -- View: vw_GeneralLedgerDetail
-CREATE OR REPLACE VIEW `vw_GeneralLedgerDetail` AS
+CREATE VIEW `vw_GeneralLedgerDetail` AS
 SELECT
     jel.JournalEntryLineId,
     je.JournalEntryId,
@@ -757,7 +808,6 @@ LEFT JOIN Departments d ON jel.DepartmentId = d.DepartmentId;
 DELIMITER $$
 
 -- SP 1: sp_GetAllChartOfAccounts
-DROP PROCEDURE IF EXISTS `sp_GetAllChartOfAccounts`$$
 CREATE PROCEDURE `sp_GetAllChartOfAccounts`(
     IN p_IncludeInactive BOOLEAN,
     IN p_AccountTypeId INT,
@@ -800,7 +850,6 @@ BEGIN
 END$$
 
 -- SP 2: sp_GetChartOfAccountById
-DROP PROCEDURE IF EXISTS `sp_GetChartOfAccountById`$$
 CREATE PROCEDURE `sp_GetChartOfAccountById`(
     IN p_AccountId INT
 )
@@ -840,7 +889,6 @@ BEGIN
 END$$
 
 -- SP 3: sp_CreateChartOfAccount
-DROP PROCEDURE IF EXISTS `sp_CreateChartOfAccount`$$
 CREATE PROCEDURE `sp_CreateChartOfAccount`(
     IN p_AccountCode VARCHAR(50),
     IN p_AccountName VARCHAR(200),
@@ -916,7 +964,6 @@ BEGIN
 END$$
 
 -- SP 4: sp_UpdateChartOfAccount
-DROP PROCEDURE IF EXISTS `sp_UpdateChartOfAccount`$$
 CREATE PROCEDURE `sp_UpdateChartOfAccount`(
     IN p_AccountId INT,
     IN p_AccountCode VARCHAR(50),
@@ -995,7 +1042,6 @@ BEGIN
 END$$
 
 -- SP 5: sp_DeleteChartOfAccount
-DROP PROCEDURE IF EXISTS `sp_DeleteChartOfAccount`$$
 CREATE PROCEDURE `sp_DeleteChartOfAccount`(
     IN p_AccountId INT,
     IN p_DeletedBy VARCHAR(100)
@@ -1032,7 +1078,6 @@ BEGIN
 END$$
 
 -- SP 6: sp_GetAllFiscalYears
-DROP PROCEDURE IF EXISTS `sp_GetAllFiscalYears`$$
 CREATE PROCEDURE `sp_GetAllFiscalYears`(
     IN p_IncludeInactive BOOLEAN
 )
@@ -1058,7 +1103,6 @@ BEGIN
 END$$
 
 -- SP 7: sp_GetFiscalYearById
-DROP PROCEDURE IF EXISTS `sp_GetFiscalYearById`$$
 CREATE PROCEDURE `sp_GetFiscalYearById`(
     IN p_FiscalYearId INT
 )
@@ -1083,7 +1127,6 @@ BEGIN
 END$$
 
 -- SP 8: sp_CreateFiscalYear
-DROP PROCEDURE IF EXISTS `sp_CreateFiscalYear`$$
 CREATE PROCEDURE `sp_CreateFiscalYear`(
     IN p_FiscalYearCode VARCHAR(20),
     IN p_FiscalYearName VARCHAR(100),
@@ -1160,7 +1203,6 @@ BEGIN
 END$$
 
 -- SP 9: sp_UpdateFiscalYear
-DROP PROCEDURE IF EXISTS `sp_UpdateFiscalYear`$$
 CREATE PROCEDURE `sp_UpdateFiscalYear`(
     IN p_FiscalYearId INT,
     IN p_FiscalYearCode VARCHAR(20),
@@ -1203,7 +1245,6 @@ BEGIN
 END$$
 
 -- SP 10: sp_GetAllFiscalPeriods
-DROP PROCEDURE IF EXISTS `sp_GetAllFiscalPeriods`$$
 CREATE PROCEDURE `sp_GetAllFiscalPeriods`(
     IN p_FiscalYearId INT,
     IN p_IncludeInactive BOOLEAN
@@ -1243,7 +1284,6 @@ BEGIN
 END$$
 
 -- SP 11: sp_CloseFiscalPeriod
-DROP PROCEDURE IF EXISTS `sp_CloseFiscalPeriod`$$
 CREATE PROCEDURE `sp_CloseFiscalPeriod`(
     IN p_FiscalPeriodId INT,
     IN p_ClosedBy VARCHAR(100)
@@ -1281,7 +1321,6 @@ BEGIN
 END$$
 
 -- SP 12: sp_GetNextJournalNumber
-DROP PROCEDURE IF EXISTS `sp_GetNextJournalNumber`$$
 CREATE PROCEDURE `sp_GetNextJournalNumber`(
     OUT p_JournalNumber VARCHAR(30)
 )
@@ -1297,7 +1336,6 @@ BEGIN
 END$$
 
 -- SP 13: sp_PostJournalEntry
-DROP PROCEDURE IF EXISTS `sp_PostJournalEntry`$$
 CREATE PROCEDURE `sp_PostJournalEntry`(
     IN p_JournalEntryId INT,
     IN p_PostedBy VARCHAR(100)
@@ -1406,7 +1444,6 @@ BEGIN
 END$$
 
 -- SP 14: sp_ReverseJournalEntry
-DROP PROCEDURE IF EXISTS `sp_ReverseJournalEntry`$$
 CREATE PROCEDURE `sp_ReverseJournalEntry`(
     IN p_OriginalJournalEntryId INT,
     IN p_ReversalPeriodId INT,
@@ -1522,20 +1559,7 @@ VALUES
 (9, 'OPEX', 'Operating Expenses', 'DEBIT', 'EXPENSE', 9, 1, 'SYSTEM', NOW()),
 (10, 'ADMIN', 'Administrative Expenses', 'DEBIT', 'EXPENSE', 10, 1, 'SYSTEM', NOW()),
 (11, 'FIN', 'Financial Expenses', 'DEBIT', 'EXPENSE', 11, 1, 'SYSTEM', NOW()),
-(12, 'OEXP', 'Other Expenses', 'DEBIT', 'EXPENSE', 12, 1, 'SYSTEM', NOW())
-ON DUPLICATE KEY UPDATE `TypeName` = VALUES(`TypeName`);
-
--- Departments
-INSERT INTO `Departments` (`DepartmentId`, `DepartmentCode`, `DepartmentName`, `Description`, `IsActive`, `CreatedBy`, `CreatedDate`)
-VALUES
-(1, 'ACCT', 'Accounting Department', 'Handles all accounting and financial operations', 1, 'SYSTEM', NOW()),
-(2, 'HR', 'Human Resources', 'Manages human resources and payroll', 1, 'SYSTEM', NOW()),
-(3, 'IT', 'Information Technology', 'Manages IT systems and infrastructure', 1, 'SYSTEM', NOW()),
-(4, 'ADMIN', 'Administration', 'General administration and management', 1, 'SYSTEM', NOW()),
-(5, 'ACAD', 'Academic Affairs', 'Academic programs and curriculum', 1, 'SYSTEM', NOW()),
-(6, 'REG', 'Registrar Office', 'Student records and enrollment', 1, 'SYSTEM', NOW()),
-(7, 'LIB', 'Library Services', 'Library resources and services', 1, 'SYSTEM', NOW())
-ON DUPLICATE KEY UPDATE `DepartmentName` = VALUES(`DepartmentName`);
+(12, 'OEXP', 'Other Expenses', 'DEBIT', 'EXPENSE', 12, 1, 'SYSTEM', NOW());
 
 -- Roles
 INSERT INTO `Roles` (`RoleId`, `RoleName`, `Description`, `IsActive`, `CreatedBy`, `CreatedDate`)
@@ -1547,26 +1571,22 @@ VALUES
 (5, 'Junior Accountant', 'Data entry and basic accounting tasks', 1, 'SYSTEM', NOW()),
 (6, 'Cashier', 'Handles cash transactions and receipts', 1, 'SYSTEM', NOW()),
 (7, 'Department Head', 'Departmental budget viewing and approvals', 1, 'SYSTEM', NOW()),
-(8, 'Auditor', 'Read-only access for audit purposes', 1, 'SYSTEM', NOW())
-ON DUPLICATE KEY UPDATE `RoleName` = VALUES(`RoleName`);
+(8, 'Auditor', 'Read-only access for audit purposes', 1, 'SYSTEM', NOW());
 
--- Default Admin User (Password: Admin@123)
+-- The admin account has no usable password until set with --reset-password.
 INSERT INTO `Users` (
     `UserId`, `Username`, `Email`, `PasswordHash`, `PasswordSalt`,
     `FirstName`, `LastName`, `MiddleName`, `DepartmentId`,
     `IsActive`, `IsLocked`, `CreatedBy`, `CreatedDate`
 ) VALUES (
-    1, 'admin', 'admin@valenciacolleges.edu.ph',
-    'AQAAAAIAAYagAAAAEPgVw3+yK9L6/p/hH9U+WXZq1Q2j8n7x3q5w4e2r1t0y9u8i7o6p5a4s3d2f1g==',
-    'RandomSaltValueForSecurityPurposesOnly1234567890=',
-    'System', 'Administrator', 'VCI', 1,
+    1, 'admin', 'admin@localhost.invalid', '!', '',
+    'System', 'Administrator', NULL, NULL,
     1, 0, 'SYSTEM', NOW()
-) ON DUPLICATE KEY UPDATE `Email` = VALUES(`Email`);
+);
 
 -- UserRoles mapping for Admin
 INSERT INTO `UserRoles` (`UserId`, `RoleId`, `AssignedBy`, `AssignedDate`)
-VALUES (1, 1, 'SYSTEM', NOW())
-ON DUPLICATE KEY UPDATE `AssignedBy` = VALUES(`AssignedBy`);
+VALUES (1, 1, 'SYSTEM', NOW());
 
 -- JournalEntryTypes
 INSERT INTO `JournalEntryTypes` (`JournalEntryTypeId`, `TypeCode`, `TypeName`, `Description`, `IsActive`, `CreatedBy`)
@@ -1578,23 +1598,88 @@ VALUES
 (5, 'AR', 'Accounts Receivable', 'Automated entries generated by student billing and fee collections', 1, 'SYSTEM'),
 (6, 'AP', 'Accounts Payable', 'Automated entries generated by vendor invoices and disbursements', 1, 'SYSTEM'),
 (7, 'PAYROLL', 'Payroll Entry', 'Automated payroll disbursement and deduction distributions', 1, 'SYSTEM'),
-(8, 'DEPRECIATION', 'Depreciation Entry', 'Fixed asset monthly depreciation runs', 1, 'SYSTEM')
-ON DUPLICATE KEY UPDATE `TypeName` = VALUES(`TypeName`);
+(8, 'DEPRECIATION', 'Depreciation Entry', 'Fixed asset monthly depreciation runs', 1, 'SYSTEM');
 
--- ChartOfAccounts Essential Header Structure
-INSERT INTO `ChartOfAccounts` (`AccountId`, `AccountCode`, `AccountName`, `AccountTypeId`, `ParentAccountId`, `IsHeader`, `Level`, `OpeningBalance`, `CreatedBy`, `CreatedDate`)
+-- Application permissions and the approved least-privilege role baseline.
+INSERT INTO `Permissions` (`PermissionCode`, `PermissionName`, `Module`, `ActionType`, `Description`)
 VALUES
-(1, '1000', 'ASSETS', 1, NULL, 1, 1, 0.00, 'SYSTEM', NOW()),
-(2, '1100', 'Current Assets', 1, 1, 1, 2, 0.00, 'SYSTEM', NOW()),
-(3, '1110', 'Cash and Cash Equivalents', 1, 2, 1, 3, 0.00, 'SYSTEM', NOW()),
-(4, '1111', 'Cash on Hand', 1, 3, 0, 4, 50000.00, 'SYSTEM', NOW()),
-(5, '1112', 'Petty Cash Fund', 1, 3, 0, 4, 20000.00, 'SYSTEM', NOW()),
-(6, '2000', 'LIABILITIES', 4, NULL, 1, 1, 0.00, 'SYSTEM', NOW()),
-(7, '2100', 'Current Liabilities', 4, 6, 1, 2, 0.00, 'SYSTEM', NOW()),
-(8, '3000', 'EQUITY', 6, NULL, 1, 1, 0.00, 'SYSTEM', NOW()),
-(9, '4000', 'REVENUE', 7, NULL, 1, 1, 0.00, 'SYSTEM', NOW()),
-(10, '5000', 'EXPENSES', 9, NULL, 1, 1, 0.00, 'SYSTEM', NOW())
-ON DUPLICATE KEY UPDATE `AccountName` = VALUES(`AccountName`);
+    ('DASHBOARD_VIEW', 'View dashboard', 'CORE', 'VIEW', 'View the accounting dashboard'),
+    ('COA_VIEW', 'View chart of accounts', 'ACCOUNTING', 'VIEW', 'View chart of accounts'),
+    ('COA_CREATE', 'Create accounts', 'ACCOUNTING', 'CREATE', 'Create chart of accounts'),
+    ('COA_EDIT', 'Edit accounts', 'ACCOUNTING', 'EDIT', 'Edit chart of accounts'),
+    ('COA_DELETE', 'Deactivate accounts', 'ACCOUNTING', 'DELETE', 'Deactivate chart of accounts'),
+    ('FISCAL_PERIOD_VIEW', 'View fiscal periods', 'ACCOUNTING', 'VIEW', 'View fiscal years and periods'),
+    ('FISCAL_YEAR_CREATE', 'Create fiscal years', 'ACCOUNTING', 'CREATE', 'Create fiscal years'),
+    ('FISCAL_YEAR_EDIT', 'Edit fiscal years', 'ACCOUNTING', 'EDIT', 'Edit fiscal years'),
+    ('FISCAL_YEAR_CLOSE', 'Close fiscal years', 'ACCOUNTING', 'PROCESS', 'Close fiscal years'),
+    ('FISCAL_PERIOD_CLOSE', 'Close fiscal periods', 'ACCOUNTING', 'PROCESS', 'Close fiscal periods'),
+    ('JE_VIEW', 'View journal entries', 'ACCOUNTING', 'VIEW', 'View journal entries'),
+    ('JE_CREATE', 'Create journal entries', 'ACCOUNTING', 'CREATE', 'Create draft journal entries'),
+    ('JE_EDIT', 'Edit journal entries', 'ACCOUNTING', 'EDIT', 'Edit journal entries'),
+    ('JE_POST', 'Post journal entries', 'ACCOUNTING', 'POST', 'Post journal entries to the general ledger'),
+    ('JE_REVERSE', 'Reverse journal entries', 'ACCOUNTING', 'POST', 'Reverse posted journal entries'),
+    ('JE_VOID', 'Void journal entries', 'ACCOUNTING', 'EDIT', 'Void draft journal entries'),
+    ('JE_DELETE', 'Delete draft journal entries', 'ACCOUNTING', 'DELETE', 'Delete draft journal entries'),
+    ('GL_VIEW', 'View general ledger', 'ACCOUNTING', 'VIEW', 'View general ledger activity'),
+    ('TB_VIEW', 'View trial balance', 'ACCOUNTING', 'VIEW', 'View the live trial balance'),
+    ('TB_SNAPSHOT_CREATE', 'Create trial balance snapshots', 'ACCOUNTING', 'CREATE', 'Save trial balance snapshots'),
+    ('TB_SNAPSHOT_APPROVE', 'Approve trial balance snapshots', 'ACCOUNTING', 'APPROVE', 'Approve trial balance snapshots'),
+    ('ACCESS_REQUEST_REVIEW', 'Review role requests', 'SECURITY', 'APPROVE', 'Approve or reject role-access requests'),
+    ('ROLE_ASSIGNMENT_MANAGE', 'View role assignments', 'SECURITY', 'MANAGE', 'View current role assignments'),
+    ('USER_CREATE', 'Create users', 'SECURITY', 'CREATE', 'Create roleless user accounts');
+
+INSERT INTO `RolePermissions` (`RoleId`, `PermissionId`, `AssignedBy`)
+SELECT r.`RoleId`, p.`PermissionId`, 'SYSTEM'
+FROM `Roles` r CROSS JOIN `Permissions` p
+WHERE r.`RoleName` = 'Super Admin';
+
+INSERT INTO `RolePermissions` (`RoleId`, `PermissionId`, `AssignedBy`)
+SELECT r.`RoleId`, p.`PermissionId`, 'SYSTEM'
+FROM `Roles` r JOIN `Permissions` p ON p.`PermissionCode` IN (
+    'DASHBOARD_VIEW', 'COA_VIEW', 'COA_CREATE', 'COA_EDIT', 'COA_DELETE',
+    'FISCAL_PERIOD_VIEW', 'FISCAL_YEAR_CREATE', 'FISCAL_YEAR_EDIT', 'FISCAL_YEAR_CLOSE', 'FISCAL_PERIOD_CLOSE',
+    'JE_VIEW', 'JE_CREATE', 'JE_EDIT', 'JE_POST', 'JE_REVERSE', 'JE_VOID', 'JE_DELETE',
+    'GL_VIEW', 'TB_VIEW', 'TB_SNAPSHOT_CREATE', 'TB_SNAPSHOT_APPROVE'
+)
+WHERE r.`RoleName` = 'Finance Director';
+
+INSERT INTO `RolePermissions` (`RoleId`, `PermissionId`, `AssignedBy`)
+SELECT r.`RoleId`, p.`PermissionId`, 'SYSTEM'
+FROM `Roles` r JOIN `Permissions` p ON p.`PermissionCode` IN (
+    'DASHBOARD_VIEW', 'COA_VIEW', 'COA_CREATE', 'COA_EDIT',
+    'FISCAL_PERIOD_VIEW', 'FISCAL_YEAR_CREATE', 'FISCAL_YEAR_EDIT', 'FISCAL_YEAR_CLOSE', 'FISCAL_PERIOD_CLOSE',
+    'JE_VIEW', 'JE_CREATE', 'JE_EDIT', 'JE_POST', 'JE_REVERSE', 'JE_VOID', 'JE_DELETE',
+    'GL_VIEW', 'TB_VIEW', 'TB_SNAPSHOT_CREATE', 'TB_SNAPSHOT_APPROVE'
+)
+WHERE r.`RoleName` = 'Chief Accountant';
+
+INSERT INTO `RolePermissions` (`RoleId`, `PermissionId`, `AssignedBy`)
+SELECT r.`RoleId`, p.`PermissionId`, 'SYSTEM'
+FROM `Roles` r JOIN `Permissions` p ON p.`PermissionCode` IN (
+    'DASHBOARD_VIEW', 'COA_VIEW', 'FISCAL_PERIOD_VIEW',
+    'JE_VIEW', 'JE_CREATE', 'JE_EDIT', 'GL_VIEW', 'TB_VIEW', 'TB_SNAPSHOT_CREATE'
+)
+WHERE r.`RoleName` = 'Senior Accountant';
+
+INSERT INTO `RolePermissions` (`RoleId`, `PermissionId`, `AssignedBy`)
+SELECT r.`RoleId`, p.`PermissionId`, 'SYSTEM'
+FROM `Roles` r JOIN `Permissions` p ON p.`PermissionCode` IN (
+    'DASHBOARD_VIEW', 'COA_VIEW', 'FISCAL_PERIOD_VIEW',
+    'JE_VIEW', 'JE_CREATE', 'GL_VIEW', 'TB_VIEW'
+)
+WHERE r.`RoleName` = 'Junior Accountant';
+
+INSERT INTO `RolePermissions` (`RoleId`, `PermissionId`, `AssignedBy`)
+SELECT r.`RoleId`, p.`PermissionId`, 'SYSTEM'
+FROM `Roles` r JOIN `Permissions` p ON p.`PermissionCode` IN (
+    'DASHBOARD_VIEW', 'COA_VIEW', 'FISCAL_PERIOD_VIEW', 'JE_VIEW', 'GL_VIEW', 'TB_VIEW'
+)
+WHERE r.`RoleName` = 'Auditor';
+
+INSERT INTO `RolePermissions` (`RoleId`, `PermissionId`, `AssignedBy`)
+SELECT r.`RoleId`, p.`PermissionId`, 'SYSTEM'
+FROM `Roles` r JOIN `Permissions` p ON p.`PermissionCode` = 'DASHBOARD_VIEW'
+WHERE r.`RoleName` IN ('Cashier', 'Department Head');
 
 -- ============================================================================
 -- 6. TRIAL BALANCE SNAPSHOTS

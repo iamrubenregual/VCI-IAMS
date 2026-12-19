@@ -1,10 +1,13 @@
 @model IEnumerable<JournalEntry>
 @using VCIIAMS.Web.Services.HelperService
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 
 @{
     ViewData["Title"] = "Journal Entries";
     ViewData["Breadcrumb"] = "<li class='breadcrumb-item active'>Journal Entries</li>";
     var filter = ViewBag.Filter as JournalEntryFilterViewModel ?? new JournalEntryFilterViewModel();
+    var permissions = await AccessControlService.GetPermissionsAsync(User);
 }
 
 <div class="row mb-3 align-items-center">
@@ -13,12 +16,18 @@
         <p class="text-muted mb-0">Record, review, and post general journal vouchers to the General Ledger.</p>
     </div>
     <div class="col-md-5 text-end">
-        <a asp-action="GeneralLedger" class="btn btn-outline-secondary me-2">
-            <i class="bi bi-book me-1"></i> General Ledger
-        </a>
-        <a asp-action="Create" class="btn btn-primary">
-            <i class="bi bi-plus-circle me-1"></i> New Journal Entry
-        </a>
+        @if (permissions.Contains(PermissionCodes.GeneralLedgerView))
+        {
+            <a asp-action="GeneralLedger" class="btn btn-outline-secondary me-2">
+                <i class="bi bi-book me-1"></i> General Ledger
+            </a>
+        }
+        @if (permissions.Contains(PermissionCodes.JournalEntriesCreate))
+        {
+            <a asp-action="Create" class="btn btn-primary">
+                <i class="bi bi-plus-circle me-1"></i> New Journal Entry
+            </a>
+        }
     </div>
 </div>
 
@@ -207,7 +216,7 @@
                                         <a asp-action="Details" asp-route-id="@item.JournalEntryId" target="_blank" class="btn btn-outline-secondary" title="View Details">
                                             <i class="bi bi-eye"></i>
                                         </a>
-                                        @if (item.Status == "DRAFT")
+                                        @if (item.Status == "DRAFT" && permissions.Contains(PermissionCodes.JournalEntriesPost))
                                         {
                                             <form asp-action="Post" asp-route-id="@item.JournalEntryId" method="post" class="d-inline" onsubmit="return confirm('Post journal entry @item.JournalNumber to the General Ledger?');">
                                                 @Html.AntiForgeryToken()
@@ -215,6 +224,9 @@
                                                     <i class="bi bi-check2"></i>
                                                 </button>
                                             </form>
+                                        }
+                                        @if (item.Status == "DRAFT" && permissions.Contains(PermissionCodes.JournalEntriesDelete))
+                                        {
                                             <form asp-action="Delete" asp-route-id="@item.JournalEntryId" method="post" class="d-inline" onsubmit="return confirm('Delete draft entry @item.JournalNumber?');">
                                                 @Html.AntiForgeryToken()
                                                 <button type="submit" class="btn btn-outline-danger" title="Delete Draft">
@@ -236,9 +248,12 @@
                 <i class="bi bi-journal-x fs-1 text-muted d-block mb-3"></i>
                 <h5>No Journal Entries Found</h5>
                 <p class="text-muted">There are no journal entries matching your filter criteria.</p>
-                <a asp-action="Create" class="btn btn-primary mt-2">
-                    <i class="bi bi-plus-circle me-1"></i> Create First Journal Entry
-                </a>
+                @if (permissions.Contains(PermissionCodes.JournalEntriesCreate))
+                {
+                    <a asp-action="Create" class="btn btn-primary mt-2">
+                        <i class="bi bi-plus-circle me-1"></i> Create First Journal Entry
+                    </a>
+                }
             </div>
         }
     </div>

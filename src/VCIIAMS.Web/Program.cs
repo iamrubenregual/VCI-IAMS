@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using VCIIAMS.Web.Data;
 using VCIIAMS.Web.Models;
+using VCIIAMS.Web.Security;
 using VCIIAMS.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,9 +15,39 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     .AddCookie(options =>
     {
         options.LoginPath = "/Account/Login";
+        options.AccessDeniedPath = "/Account/AccessDenied";
         options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
         options.SlidingExpiration = true;
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
     });
+builder.Services.AddAuthorization(options =>
+{
+    var activeUserPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .AddRequirements(new ActiveUserRequirement())
+        .Build();
+    var denyByDefaultPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .AddRequirements(new PermissionRequirement(PermissionCodes.DenyByDefault))
+        .Build();
+
+    options.DefaultPolicy = activeUserPolicy;
+    options.FallbackPolicy = denyByDefaultPolicy;
+    options.AddPolicy(PermissionPolicies.ActiveUser, activeUserPolicy);
+
+    foreach (var permissionCode in PermissionCodes.All)
+    {
+        options.AddPolicy(
+            permissionCode,
+            policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(permissionCode)));
+    }
+});
+builder.Services.AddScoped<IAuthorizationHandler, ActiveUserAuthorizationHandler>();
+builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddScoped<IPasswordHasher<AuthenticationUser>, PasswordHasher<AuthenticationUser>>();
 
 // Configure Database (MySQL 8.0+)
@@ -32,6 +64,8 @@ builder.Services.AddScoped<IFiscalPeriodService, FiscalPeriodService>();
 builder.Services.AddScoped<IAppLogService, AppLogService>();
 builder.Services.AddScoped<IJournalEntryService, JournalEntryService>();
 builder.Services.AddScoped<TrialBalanceSnapshotService>();
+builder.Services.AddScoped<IAccessControlService, AccessControlService>();
+builder.Services.AddScoped<IAccessRequestService, AccessRequestService>();
 
 // Add Session
 builder.Services.AddSession(options =>
@@ -70,6 +104,7 @@ app.UseRouting();
 
 app.UseSession();
 app.UseAuthentication();
+app.UseMiddleware<RequirePasswordChangeMiddleware>();
 app.UseAuthorization();
 
 app.MapControllerRoute(

@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using VCIIAMS.Web.Models;
+using VCIIAMS.Web.Security;
 using VCIIAMS.Web.Services;
 
 namespace VCIIAMS.Web.Controllers
@@ -19,6 +21,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: FiscalPeriods
+        [Authorize(Policy = PermissionPolicies.FiscalPeriodsView)]
         public async Task<IActionResult> Index(bool includeInactive = false)
         {
             try
@@ -36,6 +39,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: FiscalPeriods/Details/5
+        [Authorize(Policy = PermissionPolicies.FiscalPeriodsView)]
         public async Task<IActionResult> Details(int id)
         {
             try
@@ -62,6 +66,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: FiscalPeriods/CreateYear
+        [Authorize(Policy = PermissionPolicies.FiscalYearCreate)]
         public IActionResult CreateYear()
         {
             return View();
@@ -69,6 +74,7 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: FiscalPeriods/CreateYear
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.FiscalYearCreate)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateYear(FiscalYear fiscalYear, bool createPeriods = true)
         {
@@ -93,8 +99,8 @@ namespace VCIIAMS.Web.Controllers
                         return View(fiscalYear);
                     }
 
-                    // TODO: Get current user from authentication
-                    var currentUser = "admin"; // Temporary hardcoded user
+                    var currentUser = User.Identity?.Name
+                        ?? throw new InvalidOperationException("The authenticated user has no username claim.");
 
                     var newId = await _fiscalPeriodService.CreateFiscalYearAsync(fiscalYear, createPeriods, currentUser);
 
@@ -113,6 +119,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: FiscalPeriods/EditYear/5
+        [Authorize(Policy = PermissionPolicies.FiscalYearEdit)]
         public async Task<IActionResult> EditYear(int id)
         {
             try
@@ -142,6 +149,7 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: FiscalPeriods/EditYear/5
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.FiscalYearEdit)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EditYear(int id, FiscalYear fiscalYear)
         {
@@ -171,8 +179,8 @@ namespace VCIIAMS.Web.Controllers
                         return View(fiscalYear);
                     }
 
-                    // TODO: Get current user from authentication
-                    var currentUser = "admin"; // Temporary hardcoded user
+                    var currentUser = User.Identity?.Name
+                        ?? throw new InvalidOperationException("The authenticated user has no username claim.");
 
                     var result = await _fiscalPeriodService.UpdateFiscalYearAsync(fiscalYear, currentUser);
 
@@ -199,13 +207,14 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: FiscalPeriods/CloseYear/5
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.FiscalYearClose)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CloseYear(int id)
         {
             try
             {
-                // TODO: Get current user from authentication
-                var currentUser = "admin"; // Temporary hardcoded user
+                var currentUser = User.Identity?.Name
+                    ?? throw new InvalidOperationException("The authenticated user has no username claim.");
 
                 var result = await _fiscalPeriodService.CloseFiscalYearAsync(id, currentUser);
 
@@ -230,13 +239,14 @@ namespace VCIIAMS.Web.Controllers
 
         // POST: FiscalPeriods/ClosePeriod/5
         [HttpPost]
+        [Authorize(Policy = PermissionPolicies.FiscalPeriodClose)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ClosePeriod(int id, int fiscalYearId)
         {
             try
             {
-                // TODO: Get current user from authentication
-                var currentUser = "admin"; // Temporary hardcoded user
+                var currentUser = User.Identity?.Name
+                    ?? throw new InvalidOperationException("The authenticated user has no username claim.");
 
                 var result = await _fiscalPeriodService.CloseFiscalPeriodAsync(id, currentUser);
 
@@ -260,6 +270,7 @@ namespace VCIIAMS.Web.Controllers
         }
 
         // GET: FiscalPeriods/Periods
+        [Authorize(Policy = PermissionPolicies.FiscalPeriodsView)]
         public async Task<IActionResult> Periods(int? fiscalYearId, bool includeInactive = false)
         {
             try

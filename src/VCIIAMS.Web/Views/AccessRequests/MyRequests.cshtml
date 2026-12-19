@@ -1,0 +1,80 @@
+@model IReadOnlyList<RoleAccessRequestListItemViewModel>
+@{
+    ViewData["Title"] = "My Access Requests";
+}
+
+<div class="container-fluid">
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card">
+                <div class="card-header"><h2 class="h5 mb-0">Request a role</h2></div>
+                <div class="card-body">
+                    <form asp-action="Create" method="post">
+                        <div class="mb-3">
+                            <label class="form-label" for="RoleId">Role</label>
+                            <select class="form-select" id="RoleId" name="RoleId" asp-items="ViewBag.AvailableRoles">
+                                <option value="">Select a role</option>
+                            </select>
+                            <span class="text-danger">@Html.ValidationMessage("RoleId")</span>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="Reason">Business reason</label>
+                            <textarea class="form-control" id="Reason" name="Reason" rows="4" maxlength="500" required></textarea>
+                            <div class="form-text">Explain the access needed (10-500 characters).</div>
+                            <span class="text-danger">@Html.ValidationMessage("Reason")</span>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Submit request</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-header"><h2 class="h5 mb-0">Request history</h2></div>
+                <div class="card-body">
+                    @if (Model.Count == 0)
+                    {
+                        <p class="text-muted mb-0">You have not requested any roles.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-striped align-middle">
+                                <thead>
+                                    <tr><th>Role</th><th>Status</th><th>Requested</th><th>Review</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var request in Model)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <strong>@request.RoleName</strong>
+                                                <div class="small text-muted">@request.Reason</div>
+                                            </td>
+                                            <td>@request.Status</td>
+                                            <td>@request.RequestedDate.ToLocalTime().ToString("g")</td>
+                                            <td>
+                                                @if (request.ReviewedDate.HasValue)
+                                                {
+                                                    <span>@request.Reviewer · @request.ReviewedDate.Value.ToLocalTime().ToString("g")</span>
+                                                    @if (!string.IsNullOrWhiteSpace(request.ReviewComment))
+                                                    {
+                                                        <div class="small text-muted">@request.ReviewComment</div>
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">Pending</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

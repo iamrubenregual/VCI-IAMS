@@ -1,8 +1,11 @@
 @model TrialBalanceViewModel
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 
 @{
     ViewData["Title"] = "Trial Balance";
     var asOf = Model.AsOf.ToString("yyyy-MM-dd");
+    var canSaveSnapshot = await AccessControlService.HasPermissionAsync(User, PermissionCodes.TrialBalanceSnapshotCreate);
 }
 
 <div class="row mb-3 align-items-center">
@@ -38,7 +41,7 @@
     Opening balances stored on accounts are not included; record them as balanced journal entries.
 </div>
 
-@if (Model.Lines.Count > 0)
+@if (Model.Lines.Count > 0 && canSaveSnapshot)
 {
     <form asp-controller="TrialBalanceSnapshots" asp-action="Create" method="post" class="mb-3 d-print-none">
         <input type="hidden" name="asOf" value="@asOf" />

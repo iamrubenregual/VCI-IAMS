@@ -1,8 +1,11 @@
 @model IEnumerable<FiscalYear>
+@using VCIIAMS.Web.Security
+@inject VCIIAMS.Web.Services.IAccessControlService AccessControlService
 
 @{
     ViewData["Title"] = "Fiscal Years";
     ViewData["Breadcrumb"] = "<li class='breadcrumb-item active'>Fiscal Years</li>";
+    var permissions = await AccessControlService.GetPermissionsAsync(User);
 }
 
 <div class="row mb-3">
@@ -10,9 +13,12 @@
         <h2><i class="bi bi-calendar-range"></i> Fiscal Years</h2>
     </div>
     <div class="col-md-4 text-end">
-        <a asp-action="CreateYear" class="btn btn-primary">
-            <i class="bi bi-calendar-plus"></i> Create New Fiscal Year
-        </a>
+        @if (permissions.Contains(PermissionCodes.FiscalYearCreate))
+        {
+            <a asp-action="CreateYear" class="btn btn-primary">
+                <i class="bi bi-calendar-plus"></i> Create New Fiscal Year
+            </a>
+        }
     </div>
 </div>
 
@@ -105,18 +111,21 @@
                                 <i class="bi bi-eye"></i> View Details
                             </a>
                             <div class="btn-group btn-group-sm" role="group">
-                                @if (!fiscalYear.IsClosed)
+                                @if (!fiscalYear.IsClosed && permissions.Contains(PermissionCodes.FiscalYearEdit))
                                 {
                                     <a asp-action="EditYear" asp-route-id="@fiscalYear.FiscalYearId"
                                        class="btn btn-outline-primary">
                                         <i class="bi bi-pencil"></i> Edit
                                     </a>
+                                }
+                                @if (!fiscalYear.IsClosed && permissions.Contains(PermissionCodes.FiscalYearClose))
+                                {
                                     <button type="button" class="btn btn-outline-warning"
                                             onclick="closeFiscalYear(@fiscalYear.FiscalYearId, '@fiscalYear.FiscalYearName')">
                                         <i class="bi bi-lock"></i> Close
                                     </button>
                                 }
-                                else
+                                @if (fiscalYear.IsClosed)
                                 {
                                     <button class="btn btn-sm btn-secondary" disabled>
                                         <i class="bi bi-lock-fill"></i> Closed
@@ -134,7 +143,11 @@
         <div class="col-12">
             <div class="alert alert-info" role="alert">
                 <i class="bi bi-info-circle"></i>
-                No fiscal years found. <a asp-action="CreateYear" class="alert-link">Create your first fiscal year</a>.
+                No fiscal years found.
+                @if (permissions.Contains(PermissionCodes.FiscalYearCreate))
+                {
+                    <a asp-action="CreateYear" class="alert-link">Create your first fiscal year</a>
+                }
             </div>
         </div>
     }
@@ -150,6 +163,8 @@
     </div>
 }
 
+@if (permissions.Contains(PermissionCodes.FiscalYearClose))
+{
 <!-- Close Fiscal Year Modal -->
 <div class="modal fade" id="closeFiscalYearModal" tabindex="-1">
     <div class="modal-dialog">
@@ -179,6 +194,7 @@
         </div>
     </div>
 </div>
+}
 
 @section Scripts {
     <script>
